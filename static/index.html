@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VOKai · Test vocacional</title>
+<style>
+  /* Paleta provisional (el cliente aún no tiene logo ni colores). Cambiar aquí. */
+  :root {
+    --bg: #f6f5fb; --panel: #ffffff; --text: #1e1b2e; --muted: #6b6880; --border: #e4e1ef;
+    --brand: #6c4cf1; --brand-2: #19c3a6; --on-brand: #ffffff; --chip: #efeafe;
+    --bot: #ffffff; --user: #6c4cf1; --user-text: #ffffff; --card: #fffdf5; --card-border: #f1e3a6;
+    --danger: #b42318; --glass: rgba(255,255,255,.85);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #13121a; --panel: #1c1a26; --text: #ecebf3; --muted: #a29fb5; --border: #2d2a3b;
+      --chip: #262238; --bot: #1f1d2b; --card: #262233; --card-border: #4b4270; --glass: rgba(28,26,38,.85);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    color: var(--text); display: flex; flex-direction: column;
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: radial-gradient(900px 500px at 50% -10%, rgba(108,76,241,.14), transparent 70%),
+                radial-gradient(700px 400px at 100% 100%, rgba(25,195,166,.12), transparent 70%), var(--bg);
+    background-attachment: fixed;
+  }
+  header { background: var(--glass); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border);
+           padding: 10px 14px; position: relative; }
+  .top { max-width: 760px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+  .logo { font-weight: 800; font-size: 20px; letter-spacing: -.02em; }
+  .logo b { color: var(--brand); }
+  .sub { font-size: 12.5px; color: var(--muted); }
+  .codigo { margin-left: auto; font-size: 12px; color: var(--muted); text-align: right; }
+  .codigo strong { color: var(--text); font-size: 13px; letter-spacing: .04em; }
+  .barra { max-width: 760px; margin: 8px auto 0; height: 6px; background: var(--border); border-radius: 99px; overflow: hidden; display: none; }
+  .barra i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--brand), var(--brand-2)); transition: width .35s; }
+  .barra-txt { max-width: 760px; margin: 3px auto 0; font-size: 11.5px; color: var(--muted); display: none; }
+  body.en-test .barra, body.en-test .barra-txt { display: block; }
+  main { flex: 1; overflow-y: auto; padding: 16px 14px 8px; }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .msg { display: flex; margin: 0 0 12px; }
+  .msg.alumno { justify-content: flex-end; }
+  .bubble { max-width: 88%; padding: 10px 14px; border-radius: 16px; background: var(--bot); border: 1px solid var(--border); overflow-wrap: anywhere; }
+  .msg.alumno .bubble { background: var(--user); color: var(--user-text); border-color: transparent; white-space: pre-wrap; }
+  .bubble p { margin: 0 0 8px; } .bubble p:last-child { margin: 0; }
+  .msg.sistema { justify-content: center; }
+  .msg.sistema .bubble { background: transparent; border: 0; color: var(--muted); font-size: 14px; text-align: center; }
+  .msg.pregunta .bubble { background: var(--card); border: 1.5px solid var(--card-border); max-width: 100%; width: 100%; box-shadow: 0 6px 18px rgba(0,0,0,.06); }
+  .num { font-size: 12px; font-weight: 700; color: var(--brand); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 4px; }
+  .afirmacion { font-size: 17.5px; font-weight: 600; line-height: 1.4; }
+  .bubble.error { border-color: var(--danger); color: var(--danger); }
+  .typing span { display: inline-block; width: 7px; height: 7px; margin-right: 3px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite both; }
+  .typing span:nth-child(2) { animation-delay: .2s; } .typing span:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+  /* Inicio */
+  .inicio { text-align: center; padding: 26px 4px; }
+  .inicio .emoji { font-size: 46px; }
+  .inicio h1 { font-size: clamp(26px, 6vw, 38px); line-height: 1.15; margin: 8px 0 10px; letter-spacing: -.01em; }
+  .inicio p { color: var(--muted); max-width: 520px; margin: 0 auto 18px; }
+  .caja { max-width: 420px; margin: 0 auto; display: grid; gap: 10px; text-align: left; }
+  .caja label { font-size: 13px; color: var(--muted); }
+  .caja input { width: 100%; padding: 13px 16px; border-radius: 14px; border: 1.5px solid var(--border); background: var(--panel); color: var(--text); font: inherit; }
+  .btn { height: 50px; border: 0; border-radius: 14px; background: var(--brand); color: var(--on-brand); font: inherit; font-weight: 700; cursor: pointer; }
+  .btn.sec { background: var(--chip); color: var(--text); border: 1px solid var(--border); height: 44px; font-weight: 600; }
+  .sep { text-align: center; color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+  .retomar { display: flex; gap: 8px; } .retomar input { text-transform: uppercase; }
+  .aviso { font-size: 12px; color: var(--muted); margin-top: 14px; }
+
+  footer { background: var(--glass); backdrop-filter: blur(10px); border-top: 1px solid var(--border); padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); display: none; }
+  body.en-test footer { display: block; }
+  .escala { max-width: 760px; margin: 0 auto 8px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .escala button { border: 1.5px solid var(--border); background: var(--panel); color: var(--text); border-radius: 12px; padding: 6px 2px; cursor: pointer; font: inherit; }
+  .escala button b { display: block; font-size: 19px; line-height: 1.2; color: var(--brand); }
+  .escala button span { display: block; font-size: 10.5px; line-height: 1.15; color: var(--muted); min-height: 24px; }
+  .escala button:hover:not(:disabled) { border-color: var(--brand); }
+  .escala button:disabled, form button:disabled { opacity: .45; cursor: default; }
+  form { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; }
+  textarea { flex: 1; resize: none; max-height: 120px; min-height: 44px; padding: 11px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); color: var(--text); font: inherit; font-size: 15px; }
+  textarea:focus, .caja input:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
+  form button { height: 44px; padding: 0 16px; border: 0; border-radius: 14px; background: var(--brand-2); color: #062a24; font: inherit; font-weight: 700; cursor: pointer; }
+  body.fin .escala, body.fin form { display: none; }
+  .nota { max-width: 760px; margin: 4px auto 0; text-align: center; font-size: 11px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div><div class="logo">VO<b>Kai</b></div><div class="sub">Test vocacional</div></div>
+    <div class="codigo" id="codigo" hidden>Tu código<br><strong id="codigoTxt"></strong></div>
+  </div>
+  <div class="barra"><i id="barra"></i></div>
+  <div class="barra-txt" id="barraTxt"></div>
+</header>
+
+<main id="chat" aria-live="polite">
+  <div class="wrap" id="log">
+    <div class="inicio" id="inicio">
+      <div class="emoji" aria-hidden="true">🧭</div>
+      <h1>Descubre qué va contigo</h1>
+      <p>60 afirmaciones cortas, unos 15 minutos. Contesta con botones o con tus palabras; si algo no se entiende, pregunta y te lo explico.</p>
+      <div class="caja">
+        <label for="nombre">¿Cómo te llamas? (opcional)</label>
+        <input id="nombre" maxlength="40" autocomplete="given-name" placeholder="Tu nombre">
+        <button class="btn" id="empezar" type="button">Empezar mi test</button>
+        <div class="sep">¿Ya lo habías empezado?</div>
+        <div class="retomar">
+          <input id="codigoIn" maxlength="12" placeholder="VK-XXXXXX" aria-label="Código para retomar">
+          <button class="btn sec" id="retomarBtn" type="button">Retomar</button>
+        </div>
+        <div class="bubble error" id="errInicio" hidden></div>
+      </div>
+      <div class="aviso">Te acompaña una inteligencia artificial. No compartas datos personales como teléfono o contraseñas.</div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="escala" id="escala"></div>
+  <form id="form">
+    <textarea id="input" rows="1" placeholder="O escríbelo con tus palabras…" maxlength="1000" aria-label="Tu respuesta"></textarea>
+    <button id="send" type="submit">Enviar</button>
+  </form>
+  <div class="nota">No hay respuestas buenas ni malas. Puedes pausar cuando quieras.</div>
+</footer>
+
+<script>
+(() => {
+  const API = window.VOKAI_API || "";
+  const STORE = "vokai-sesion";
+  const ESCALA = [[1, "Nada que ver conmigo"], [2, "Casi no va conmigo"], [3, "A veces / Neutral"], [4, "Sí va conmigo"], [5, "Totalmente yo"]];
+  const $ = id => document.getElementById(id);
+  const logEl = $("log"), chatEl = $("chat"), input = $("input"), sendBtn = $("send");
+  let sesion = null, busy = false;
+
+  const esc = s => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const inline = s => esc(s).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>");
+  const render = md => md.replace(/\r/g, "").split(/\n{2,}/).map(p => "<p>" + p.split("\n").map(inline).join("<br>") + "</p>").join("");
+
+  function scroll() { chatEl.scrollTop = chatEl.scrollHeight; }
+  function burbuja(m) {
+    const row = document.createElement("div");
+    row.className = "msg " + m.rol;
+    const b = document.createElement("div");
+    b.className = "bubble";
+    if (m.rol === "alumno") b.textContent = m.texto;
+    else if (m.rol === "pregunta") b.innerHTML = `<div class="num">Afirmación ${m.numero} de ${m.total}</div><div class="afirmacion">${esc(m.texto)}</div>`;
+    else b.innerHTML = render(m.texto);
+    row.appendChild(b); logEl.appendChild(row); scroll();
+    return b;
+  }
+  function escribiendo() {
+    const row = document.createElement("div"); row.className = "msg agente";
+    row.innerHTML = '<div class="bubble"><span class="typing"><span></span><span></span><span></span></span></div>';
+    logEl.appendChild(row); scroll(); return row;
+  }
+  function estado(e) {
+    sesion = e;
+    try { localStorage.setItem(STORE, e.sesion_id); } catch (_) {}
+    document.body.classList.add("en-test");
+    $("codigo").hidden = false; $("codigoTxt").textContent = e.codigo;
+    const pct = Math.round(100 * e.contestadas / e.total);
+    $("barra").style.width = pct + "%";
+    $("barraTxt").textContent = `${e.contestadas} de ${e.total} contestadas`;
+    if (e.estado === "completo") { document.body.classList.add("fin"); try { localStorage.removeItem(STORE); } catch (_) {} }
+  }
+  async function api(ruta, body) {
+    const res = await fetch(API + ruta, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    let data = {}; try { data = await res.json(); } catch (_) {}
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "No pude conectarme. Intenta de nuevo.");
+    return data;
+  }
+  function bloquear(on) {
+    busy = on; sendBtn.disabled = on;
+    document.querySelectorAll(".escala button").forEach(b => b.disabled = on);
+  }
+  let arrancado = false;  // evita pintar dos veces si llegan dos respuestas (doble clic, recarga + código)
+  function arrancar(data, historial) {
+    if (arrancado) return;
+    arrancado = true;
+    $("inicio").remove();
+    (historial || []).forEach(burbuja);
+    data.nuevos.forEach(burbuja);
+    estado(data.estado);
+    input.focus();
+  }
+  async function enviar(body, textoVisible) {
+    if (busy || !sesion) return;
+    bloquear(true);
+    burbuja({ rol: "alumno", texto: textoVisible });
+    const t = escribiendo();
+    try {
+      const data = await api("/api/mensaje", { sesion_id: sesion.sesion_id, ...body });
+      t.remove();
+      data.nuevos.forEach(burbuja);
+      estado(data.estado);
+    } catch (err) {
+      t.remove();
+      burbuja({ rol: "agente", texto: err.message }).classList.add("error");
+    } finally { bloquear(false); }
+  }
+
+  ESCALA.forEach(([v, et]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.innerHTML = `<b>${v}</b><span>${et}</span>`; b.title = `${v} · ${et}`;
+    b.addEventListener("click", () => enviar({ valor: v }, `${v} · ${et}`));
+    $("escala").appendChild(b);
+  });
+  $("form").addEventListener("submit", e => {
+    e.preventDefault();
+    const t = input.value.trim(); if (!t) return;
+    input.value = ""; input.style.height = "";
+    enviar({ texto: t }, t);
+  });
+  input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("form").requestSubmit(); } });
+  input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 120) + "px"; });
+
+  function errorInicio(msg) { const e = $("errInicio"); e.hidden = false; e.textContent = msg; }
+  $("empezar").addEventListener("click", async () => {
+    try { arrancar(await api("/api/sesion", { nombre: $("nombre").value })); } catch (err) { errorInicio(err.message); }
+  });
+  $("retomarBtn").addEventListener("click", async () => {
+    try { const d = await api("/api/retomar", { codigo: $("codigoIn").value }); arrancar(d, d.historial); } catch (err) { errorInicio(err.message); }
+  });
+
+  // Enlace con código (?codigo=VK-XXXXXX) o test a medias en este dispositivo: se retoma solo.
+  const codigoUrl = new URLSearchParams(location.search).get("codigo");
+  let guardada = null; try { guardada = localStorage.getItem(STORE); } catch (_) {}
+  if (codigoUrl) api("/api/retomar", { codigo: codigoUrl }).then(d => arrancar(d, d.historial)).catch(err => errorInicio(err.message));
+  else if (guardada) api("/api/retomar", { sesion_id: guardada }).then(d => arrancar(d, d.historial)).catch(() => { try { localStorage.removeItem(STORE); } catch (_) {} });
+})();
+</script>
+</body>
+</html>

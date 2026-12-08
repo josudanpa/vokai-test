@@ -1,0 +1,4 @@
+data/
+.env
+pruebas/
+__pycache__/

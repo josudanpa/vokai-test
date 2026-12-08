@@ -1,0 +1,166 @@
+"""Corre una conversación de prueba completa contra el servidor local, como si fuera un alumno.
+
+El alumno sigue un guion (guion-*.json): para cada afirmación tiene una lista de intentos
+que se mandan en orden mientras el agente siga en esa afirmación. Si se acaban, manda el
+número de "respaldo" con botón (queda marcado como forzado en el reporte).
+
+Modos del servidor:
+  gemini  -> todo automático (el servidor llama a Gemini).
+  reglas  -> todo automático, sin IA.
+  externo -> cuando el agente necesita a la IA, este programa se detiene y muestra el contexto;
+             la interpretación (JSON) se entrega con:  correr_prueba.py responder <carpeta> <json|@archivo>
+
+Uso:
+  python correr_prueba.py iniciar <guion.json> <carpeta_salida> [--url http://localhost:8000]
+  python correr_prueba.py responder <carpeta_salida> '<json>'
+"""
+
+import json
+import sys
+from pathlib import Path
+
+import httpx
+
+sys.stdout.reconfigure(encoding="utf-8")
+
+
+def cargar_estado(carpeta: Path) -> dict:
+    return json.loads((carpeta / "estado_driver.json").read_text(encoding="utf-8"))
+
+
+def guardar_estado(carpeta: Path, st: dict) -> None:
+    (carpeta / "estado_driver.json").write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def log(carpeta: Path, linea: str) -> None:
+    with open(carpeta / "conversacion.md", "a", encoding="utf-8") as f:
+        f.write(linea + "\n")
+
+
+def mostrar(carpeta: Path, nuevos: list) -> None:
+    for m in nuevos:
+        if m["rol"] == "pregunta":
+            log(carpeta, f"\n> **Afirmación {m['numero']} de {m['total']}** · {m['texto']}\n")
+        elif m["rol"] == "sistema":
+            log(carpeta, f"_{m['texto']}_\n")
+        else:
+            log(carpeta, "**Agente:** " + m["texto"].replace("\n\n", "\n\n    ") + "\n")
+
+
+def siguiente_intento(st: dict, guion: dict, item: int, respondidas: list):
+    k = str(item)
+    usados = st["usados"].setdefault(k, 0)
+    if item in respondidas:  # volvió a una afirmación ya contestada (corrección)
+        cola = guion.get("correcciones", {}).get(k, [])
+        u = st["usados_corr"].setdefault(k, 0)
+        if u < len(cola):
+            st["usados_corr"][k] += 1
+            return cola[u], False
+    else:
+        cola = guion["por_item"].get(k, [{"valor": guion["respaldo"].get(k, guion["respaldo_general"])}])
+        if usados < len(cola):
+            st["usados"][k] += 1
+            return cola[usados], False
+    st["forzados"].append(item)
+    return {"valor": guion["respaldo"].get(k, guion["respaldo_general"])}, True
+
+
+def bucle(carpeta: Path, st: dict, data: dict) -> None:
+    guion = json.loads(Path(st["guion"]).read_text(encoding="utf-8"))
+    c = httpx.Client(base_url=st["url"], timeout=120)
+    while True:
+        e = data["estado"]
+        if data.get("esperando_ia"):
+            (carpeta / "pendiente_ia.txt").write_text(data["contexto"], encoding="utf-8")
+            guardar_estado(carpeta, st)
+            print("=== ESPERANDO IA (contexto abajo). Responde con: responder <carpeta> '<json>' ===")
+            print(data["contexto"])
+            return
+        if e["estado"] == "completo":
+            st["terminado"] = True
+            guardar_estado(carpeta, st)
+            res = Path(st["data_dir"]) / "resultados" / f"{e['codigo']}.json"
+            if res.exists():
+                (carpeta / "respuestas.json").write_text(res.read_text(encoding="utf-8"), encoding="utf-8")
+            print(f"=== TERMINADO: {e['contestadas']} de {e['total']}. Forzados: {st['forzados']} ===")
+            return
+        item = e["actual"]["item"]
+        # pausa programada: el alumno se va y regresa con su código
+        pausa = guion.get("pausa")
+        if pausa and not st.get("pauso") and item == pausa["item"]:
+            st["pauso"] = True
+            log(carpeta, f"**Alumno:** {pausa['mensaje']}\n")
+            st["turnos"] += 1
+            data = c.post("/api/mensaje", json={"sesion_id": st["sesion_id"], "texto": pausa["mensaje"]}).json()
+            mostrar(carpeta, data["nuevos"])
+            if data.get("esperando_ia"):
+                st["retomar_despues"] = True
+                continue
+            data = retomar(carpeta, st, c)
+            continue
+        if st.pop("retomar_despues", False):
+            data = retomar(carpeta, st, c)
+            continue
+        intento, forzado = siguiente_intento(st, guion, item, e.get("respondidas", []))
+        if isinstance(intento, dict):
+            cuerpo = {"sesion_id": st["sesion_id"], "valor": intento["valor"]}
+            visible = f"[botón {intento['valor']}]" + (" (respaldo: el guion se quedó sin intentos)" if forzado else "")
+        else:
+            cuerpo = {"sesion_id": st["sesion_id"], "texto": intento}
+            visible = intento
+        log(carpeta, f"**Alumno:** {visible}\n")
+        st["turnos"] += 1
+        r = c.post("/api/mensaje", json=cuerpo)
+        r.raise_for_status()
+        data = r.json()
+        mostrar(carpeta, data["nuevos"])
+
+
+def retomar(carpeta: Path, st: dict, c: httpx.Client) -> dict:
+    log(carpeta, f"\n---\n_(El alumno cerró la página. Más tarde abre el test en otro dispositivo y escribe su código {st['codigo']} en \"Retomar\".)_\n")
+    data = c.post("/api/retomar", json={"codigo": st["codigo"]}).json()
+    mostrar(carpeta, data["nuevos"])
+    return data
+
+
+def main():
+    cmd = sys.argv[1]
+    if cmd == "iniciar":
+        guion_p, carpeta = Path(sys.argv[2]).resolve(), Path(sys.argv[3])
+        url = sys.argv[sys.argv.index("--url") + 1] if "--url" in sys.argv else "http://localhost:8000"
+        data_dir = sys.argv[sys.argv.index("--data") + 1] if "--data" in sys.argv else "data"
+        carpeta.mkdir(parents=True, exist_ok=True)
+        (carpeta / "conversacion.md").write_text("", encoding="utf-8")
+        guion = json.loads(guion_p.read_text(encoding="utf-8"))
+        c = httpx.Client(base_url=url, timeout=60)
+        salud = c.get("/health").json()
+        data = c.post("/api/sesion", json={"nombre": guion.get("nombre_alumno", "")}).json()
+        e = data["estado"]
+        st = {"guion": str(guion_p), "url": url, "data_dir": data_dir, "sesion_id": e["sesion_id"],
+              "codigo": e["codigo"], "usados": {}, "usados_corr": {},
+              "forzados": [], "turnos": 0, "modo_ia": salud["ia"], "modelo": salud.get("modelo")}
+        log(carpeta, f"# Prueba: {guion['titulo']}\n\nModo de IA del servidor: **{salud['ia']}**"
+                     f"{' · modelo ' + salud['modelo'] if salud.get('modelo') else ''} · código {e['codigo']}\n\n"
+                     f"_El alumno empieza escribiendo su nombre en la pantalla de inicio: {guion.get('nombre_alumno') or '(vacío)'}_\n")
+        mostrar(carpeta, data["nuevos"])
+        bucle(carpeta, st, data)
+    elif cmd == "responder":
+        carpeta = Path(sys.argv[2])
+        st = cargar_estado(carpeta)
+        crudo = sys.argv[3]
+        if crudo.startswith("@"):
+            crudo = Path(crudo[1:]).read_text(encoding="utf-8")
+        c = httpx.Client(base_url=st["url"], timeout=60)
+        r = c.post("/api/_externo/responder", json={"sesion_id": st["sesion_id"], "respuesta": crudo})
+        r.raise_for_status()
+        data = r.json()
+        interp = data.get("interpretacion", {})
+        log(carpeta, f"<sub>IA → `{json.dumps({k: interp.get(k) for k in ('accion', 'valor', 'item')}, ensure_ascii=False)}`</sub>\n")
+        mostrar(carpeta, data["nuevos"])
+        bucle(carpeta, st, data)
+    else:
+        print(__doc__)
+
+
+if __name__ == "__main__":
+    main()
