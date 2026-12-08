@@ -147,11 +147,12 @@
   <div class="wrap" id="log">
     <div class="inicio" id="inicio">
       <div class="emoji" aria-hidden="true">🧭</div>
-      <h1>Descubre qué va contigo</h1>
-      <p>60 afirmaciones cortas, unos 15 minutos. Contesta con botones o con tus palabras; si algo no se entiende, pregunta y te lo explico.</p>
+      <h1>Descubre las carreras que conectan contigo y tus habilidades</h1>
+      <p>Explora qué se te da bien, qué actividades disfrutas, qué carreras podrías estudiar y en dónde, según tus habilidades.</p>
+      <p>Responde 60 afirmaciones cortas, el test toma alrededor de 15 minutos. Cada vez que leas una frase, elige qué tanto te describe. Si alguna te causa duda, puedes pedirle a Kai que te la explique.</p>
       <div class="caja">
-        <label for="nombre">¿Cómo te llamas? (opcional)</label>
-        <input id="nombre" maxlength="40" autocomplete="given-name" placeholder="Tu nombre">
+        <label for="nombre">¿Cómo te llamas? (obligatorio)</label>
+        <input id="nombre" maxlength="40" autocomplete="given-name" placeholder="Tu nombre" required>
         <button class="btn" id="empezar" type="button">Empezar mi test</button>
         <div class="sep">¿Ya lo habías empezado?</div>
         <div class="retomar">
@@ -312,7 +313,9 @@
 
   function errorInicio(msg) { const e = $("errInicio"); e.hidden = false; e.textContent = msg; }
   $("empezar").addEventListener("click", async () => {
-    try { arrancar(await api("/api/sesion", { nombre: $("nombre").value })); } catch (err) { errorInicio(err.message); }
+    const nombre = $("nombre").value.trim();
+    if (!nombre) { errorInicio("Escribe tu nombre para empezar."); $("nombre").focus(); return; }
+    try { arrancar(await api("/api/sesion", { nombre })); } catch (err) { errorInicio(err.message); }
   });
   $("retomarBtn").addEventListener("click", async () => {
     try { const d = await api("/api/retomar", { codigo: $("codigoIn").value }); arrancar(d, d.historial); } catch (err) { errorInicio(err.message); }

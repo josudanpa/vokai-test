@@ -178,6 +178,8 @@ async def _cerrar(s: dict, nuevos: list, **extra) -> dict:
 @app.post("/api/sesion")
 async def nueva(req: NuevaSesion, request: Request):
     _check_rate("ip:" + _ip(request), SESIONES_IP)
+    if not req.nombre.strip():
+        raise HTTPException(400, "Escribe tu nombre para empezar.")
     s, nuevos = motor.nueva(req.nombre)
     log.info(json.dumps({"evento": "sesion_nueva", "codigo": s["codigo"]}))
     return _salida(s, nuevos)
