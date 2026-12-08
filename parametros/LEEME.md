@@ -19,3 +19,13 @@ Tres archivos. Al reiniciar el servicio se vuelven a leer; `/health` muestra `pa
 
 - Los alumnos que ya terminaron guardan el resultado calculado con la versión de parámetros de ese momento (`version_parametros` en su JSON). Si se cambia la matriz después, su resultado guardado no cambia solo.
 - Los ítems 59 y 60 no entran en ningún cálculo (así está el Excel; pendiente de confirmar con Dulce).
+
+## Segunda versión: la del documento del cliente (`doc-v1/`), lista pero NO activa
+
+`parametros/doc-v1/` sale del documento "Especificación Técnica y Código - Test Vocacional 60 Ítems (Versión MX)" (8-dic), extraído con `herramientas/extraer_parametros_documento.py`:
+- `dimensiones.json`: el 59 suma a I y a S; el 60 suma a E y a PER. Usa el modelo `doc-v1`: 0.35·R1 + 0.25·R2 + 0.40·(peso_cog·COG + peso_per·PER). Los cortes de interpretación no vienen en el documento; se copiaron los del Excel solo para el panel.
+- `matriz-carreras.csv`: su catálogo de 15 áreas (columnas `r1`, `r2`, `peso_cog`, `peso_per`).
+- `preguntas-cambios.json`: los 3 textos que cambian (27, 36, 40). Se aplican solo si esta versión está activa.
+- No trae `textos-alumno.json`: usa el de esta carpeta.
+
+**Activar:** variable de entorno `PARAMETROS_VERSION=doc-v1` y reiniciar. **Regresar:** quitar la variable. `/health` muestra `parametros_version`. Cada resultado guarda con qué versión se calculó y el panel lo muestra. Comparación completa: `entregables/fuentes-vocai/comparacion-documento-vs-excel.md`.

@@ -1,0 +1,254 @@
+{
+ "fuente": "documento-apoyo-2026-12-08.md (documento del cliente, 2026-12-08), extraído con herramientas/extraer_parametros_documento.py",
+ "version": "doc-v1",
+ "modelo": "doc-v1",
+ "escala": {
+  "min": 1,
+  "max": 5
+ },
+ "dimensiones": [
+  {
+   "clave": "COG",
+   "nombre_excel": "Indicador Cognitivo Estimado (WAIS)",
+   "items": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+   ],
+   "interpretacion_excel": [
+    {
+     "desde": 4.0,
+     "etiqueta": "Alto / Superior"
+    },
+    {
+     "desde": 3.0,
+     "etiqueta": "Promedio / Adecuado"
+    },
+    {
+     "desde": null,
+     "etiqueta": "Requiere Desarrollo"
+    }
+   ],
+   "nota": "cortes tomados del Excel; el documento no define cortes"
+  },
+  {
+   "clave": "PER",
+   "nombre_excel": "Estructura de Personalidad (16PF)",
+   "items": [
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    60
+   ],
+   "interpretacion_excel": [
+    {
+     "desde": 4.0,
+     "etiqueta": "Alta Estabilidad / Adaptación"
+    },
+    {
+     "desde": 3.0,
+     "etiqueta": "Equilibrado"
+    },
+    {
+     "desde": null,
+     "etiqueta": "Sensible / Adaptativo"
+    }
+   ],
+   "nota": "cortes tomados del Excel; el documento no define cortes"
+  },
+  {
+   "clave": "R",
+   "nombre_excel": "Realista (R)",
+   "items": [
+    41,
+    42,
+    53
+   ],
+   "interpretacion_excel": [
+    {
+     "desde": 4.0,
+     "etiqueta": "Muy Alto"
+    },
+    {
+     "desde": 3.0,
+     "etiqueta": "Moderado"
+    },
+    {
+     "desde": null,
+     "etiqueta": "Bajo"
+    }
+   ],
+   "nota": "cortes tomados del Excel; el documento no define cortes"
+  },
+  {
+   "clave": "I",
+   "nombre_excel": "Investigador (I)",
+   "items": [
+    43,
+    44,
+    54,
+    59
+   ],
+   "interpretacion_excel": [
+    {
+     "desde": 4.0,
+     "etiqueta": "Muy Alto"
+    },
+    {
+     "desde": 3.0,
+     "etiqueta": "Moderado"
+    },
+    {
+     "desde": null,
+     "etiqueta": "Bajo"
+    }
+   ],
+   "nota": "cortes tomados del Excel; el documento no define cortes"
+  },
+  {
+   "clave": "A",
+   "nombre_excel": "Artístico (A)",
+   "items": [
+    45,
+    46,
+    55
+   ],
+   "interpretacion_excel": [
+    {
+     "desde": 4.0,
+     "etiqueta": "Muy Alto"
+    },
+    {
+     "desde": 3.0,
+     "etiqueta": "Moderado"
+    },
+    {
+     "desde": null,
+     "etiqueta": "Bajo"
+    }
+   ],
+   "nota": "cortes tomados del Excel; el documento no define cortes"
+  },
+  {
+   "clave": "S",
+   "nombre_excel": "Social (S)",
+   "items": [
+    47,
+    48,
+    56,
+    59
+   ],
+   "interpretacion_excel": [
+    {
+     "desde": 4.0,
+     "etiqueta": "Muy Alto"
+    },
+    {
+     "desde": 3.0,
+     "etiqueta": "Moderado"
+    },
+    {
+     "desde": null,
+     "etiqueta": "Bajo"
+    }
+   ],
+   "nota": "cortes tomados del Excel; el documento no define cortes"
+  },
+  {
+   "clave": "E",
+   "nombre_excel": "Emprendedor (E)",
+   "items": [
+    49,
+    50,
+    57,
+    60
+   ],
+   "interpretacion_excel": [
+    {
+     "desde": 4.0,
+     "etiqueta": "Muy Alto"
+    },
+    {
+     "desde": 3.0,
+     "etiqueta": "Moderado"
+    },
+    {
+     "desde": null,
+     "etiqueta": "Bajo"
+    }
+   ],
+   "nota": "cortes tomados del Excel; el documento no define cortes"
+  },
+  {
+   "clave": "C",
+   "nombre_excel": "Convencional (C)",
+   "items": [
+    51,
+    52,
+    58
+   ],
+   "interpretacion_excel": [
+    {
+     "desde": 4.0,
+     "etiqueta": "Muy Alto"
+    },
+    {
+     "desde": 3.0,
+     "etiqueta": "Moderado"
+    },
+    {
+     "desde": null,
+     "etiqueta": "Bajo"
+    }
+   ],
+   "nota": "cortes tomados del Excel; el documento no define cortes"
+  }
+ ],
+ "items_sin_calculo": [],
+ "nota_items_59_60": "En el documento el 59 (I-S) suma a I y a S; el 60 (E-AUT) suma a E y a PER.",
+ "matriz": {
+  "puntaje": "0.35·RIASEC1 + 0.25·RIASEC2 + 0.4·(peso_cog·COG + peso_per·PER)",
+  "pesos_riasec": [
+   0.35,
+   0.25
+  ],
+  "peso_factor": 0.4,
+  "afinidad": "puntaje / 5",
+  "desempate": "como la hoja descrita en el documento: M = H − fila×0.00001 (a igual puntaje gana el área de id menor)",
+  "top": 3
+ }
+}

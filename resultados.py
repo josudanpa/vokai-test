@@ -46,10 +46,21 @@ def sin_claves_tecnicas(texto: str) -> str:
 
 
 class Parametros:
+    """Un juego de parámetros. Dos modelos de cálculo:
+    - "excel-26" (por defecto, el que está en vivo): pesos por dimensión en columnas peso_R … peso_PER.
+    - "doc-v1" (documento del cliente del 2026-12-08): r1, r2, peso_cog, peso_per y
+      puntaje = 0.35·r1 + 0.25·r2 + 0.40·(peso_cog·COG + peso_per·PER).
+    Si la carpeta no trae textos-alumno.json, usa el de la carpeta de arriba (parametros/)."""
+
     def __init__(self, carpeta: Path):
         self.carpeta = carpeta
         self.dim = json.loads((carpeta / "dimensiones.json").read_text(encoding="utf-8"))
-        self.textos = json.loads((carpeta / "textos-alumno.json").read_text(encoding="utf-8"))
+        textos = carpeta / "textos-alumno.json"
+        if not textos.exists():
+            textos = carpeta.parent / "textos-alumno.json"
+        self.textos = json.loads(textos.read_text(encoding="utf-8"))
+        self.modelo = self.dim.get("modelo", "excel-26")
+        self.nombre = self.dim.get("version", "excel-26")
         with open(carpeta / "matriz-carreras.csv", encoding="utf-8-sig", newline="") as f:
             self.areas = [dict(r) for r in csv.DictReader(f)]
         for a in self.areas:
@@ -61,14 +72,24 @@ class Parametros:
         self.dimensiones = {d["clave"]: d for d in self.dim["dimensiones"]}
         crudo = b"".join((carpeta / n).read_bytes() for n in ("dimensiones.json", "matriz-carreras.csv"))
         self.version = hashlib.sha256(crudo).hexdigest()[:12]
+        cambios = carpeta / "preguntas-cambios.json"
+        self.preguntas_cambios = (json.loads(cambios.read_text(encoding="utf-8")).get("textos", {})
+                                  if cambios.exists() else {})
         self._validar()
 
     def _validar(self) -> None:
         faltan = [k for k in ["COG", "PER", *RIASEC] if k not in self.dimensiones]
         if faltan:
             raise ValueError(f"dimensiones.json: faltan {faltan}")
+        if self.modelo not in ("excel-26", "doc-v1"):
+            raise ValueError(f"modelo de cálculo desconocido: {self.modelo}")
         for a in self.areas:
-            suma = sum(v for k, v in a.items() if k.startswith("peso_"))
+            if self.modelo == "doc-v1":
+                if a["r1"] not in RIASEC or a["r2"] not in RIASEC:
+                    raise ValueError(f"matriz-carreras.csv, área {a['orden']}: r1/r2 inválidos")
+                suma = a["peso_cog"] + a["peso_per"]
+            else:
+                suma = sum(v for k, v in a.items() if k.startswith("peso_"))
             if abs(suma - 1) > 1e-9:
                 raise ValueError(f"matriz-carreras.csv, área {a['orden']}: los pesos suman {suma}, no 1")
 
@@ -99,12 +120,20 @@ def calcular(valores: dict, p: Parametros) -> dict:
     matriz = []
     for a in p.areas:
         fila_excel = a["orden"] + 4
-        puntaje = 0.0
-        for k, w in _terminos(a):
-            puntaje = puntaje + w * dims[k]["promedio"]
+        if p.modelo == "doc-v1":
+            # Igual que el documento: (0.35 × r1) + (0.25 × r2) + (0.40 × (peso_cog·COG + peso_per·PER))
+            w1, w2 = p.dim["matriz"]["pesos_riasec"]
+            wf = p.dim["matriz"]["peso_factor"]
+            factor = (a["peso_cog"] * dims["COG"]["promedio"]) + (a["peso_per"] * dims["PER"]["promedio"])
+            puntaje = (w1 * dims[a["r1"]]["promedio"]) + (w2 * dims[a["r2"]]["promedio"]) + (wf * factor)
+            desempate = puntaje - fila_excel * 0.00001  # columna M del documento: =H5-(ROW()*0.00001)
+        else:
+            puntaje = 0.0
+            for k, w in _terminos(a):
+                puntaje = puntaje + w * dims[k]["promedio"]
+            desempate = puntaje + (100 - fila_excel) * 0.00001
         matriz.append({"orden": a["orden"], "clave": a["clave_riasec"], "area": a["area"],
-                       "puntaje": puntaje, "afinidad": puntaje / 5,
-                       "desempate": puntaje + (100 - fila_excel) * 0.00001})
+                       "puntaje": puntaje, "afinidad": puntaje / 5, "desempate": desempate})
     for m in matriz:  # RANK(H, $H$5:$H$19): 1 + cuántos son mayores
         m["ranking"] = 1 + sum(1 for o in matriz if o["desempate"] > m["desempate"])
 
@@ -129,6 +158,7 @@ def calcular(valores: dict, p: Parametros) -> dict:
     orden_riasec = sorted(RIASEC, key=lambda k: (-dims[k]["promedio"], RIASEC.index(k)))
     return {
         "version_parametros": p.version,
+        "version_nombre": p.nombre,
         "dimensiones": dims,
         "riasec_dominante": dominante,
         "riasec_orden": orden_riasec,
