@@ -72,8 +72,13 @@ def bucle(carpeta: Path, st: dict, data: dict) -> None:
         e = data["estado"]
         if data.get("esperando_ia"):
             (carpeta / "pendiente_ia.txt").write_text(data["contexto"], encoding="utf-8")
+            st["tipo_ia"] = data.get("tipo_ia", "turno")
             guardar_estado(carpeta, st)
-            print("=== ESPERANDO IA (contexto abajo). Responde con: responder <carpeta> '<json>' ===")
+            if st["tipo_ia"] == "resultado":
+                print('=== ESPERANDO IA: MENSAJE DEL RESULTADO (formato {"mensaje": "..."}; reglas en '
+                      "prompt-resultado.md). Responde con: responder <carpeta> '<json>' ===")
+            else:
+                print("=== ESPERANDO IA (contexto abajo). Responde con: responder <carpeta> '<json>' ===")
             print(data["contexto"])
             return
         if e["estado"] == "completo":
@@ -82,6 +87,8 @@ def bucle(carpeta: Path, st: dict, data: dict) -> None:
             res = Path(st["data_dir"]) / "resultados" / f"{e['codigo']}.json"
             if res.exists():
                 (carpeta / "respuestas.json").write_text(res.read_text(encoding="utf-8"), encoding="utf-8")
+            if e.get("resultado"):
+                mostrar_resultado(carpeta, e["resultado"])
             print(f"=== TERMINADO: {e['contestadas']} de {e['total']}. Forzados: {st['forzados']} ===")
             return
         item = e["actual"]["item"]
@@ -114,6 +121,25 @@ def bucle(carpeta: Path, st: dict, data: dict) -> None:
         r.raise_for_status()
         data = r.json()
         mostrar(carpeta, data["nuevos"])
+
+
+def mostrar_resultado(carpeta: Path, r: dict) -> None:
+    """Lo que ve el alumno en la pantalla de resultado (texto plano para el reporte)."""
+    log(carpeta, "\n---\n## Pantalla de resultado\n")
+    log(carpeta, "**Mensaje de Kai:** " + r["mensaje"] + "\n")
+    log(carpeta, "**Intereses** (los 3 más fuertes: " + " · ".join(r["top_intereses"]) + ")\n")
+    for i in sorted(r["riasec"], key=lambda x: -x["promedio"]):
+        marca = "**" if i["destacado"] else ""
+        log(carpeta, f"- {marca}{i['nombre']}{marca} ({i['lema']}): {i['nivel']}, barra {i['porcentaje']}%")
+    log(carpeta, "\n**Top 3 áreas**\n")
+    for a in r["top3"]:
+        log(carpeta, f"{a['lugar']}. **{a['area']}** · afinidad {a['afinidad_texto']}  \n"
+                     f"   Carreras: {a['carreras']}  \n"
+                     f"   Pública: {a['oferta_publica']} · Privada: {a['oferta_privada']}  \n"
+                     f"   Por qué: {a['justificacion_alumno']}\n")
+    if r["fortalezas"]:
+        log(carpeta, "**" + r["fortalezas_titulo"] + ":** " + " / ".join(r["fortalezas"]) + "\n")
+    log(carpeta, "_Aviso: " + r["aviso"] + "_\n")
 
 
 def retomar(carpeta: Path, st: dict, c: httpx.Client) -> dict:
@@ -155,7 +181,14 @@ def main():
         r.raise_for_status()
         data = r.json()
         interp = data.get("interpretacion", {})
-        log(carpeta, f"<sub>IA → `{json.dumps({k: interp.get(k) for k in ('accion', 'valor', 'item')}, ensure_ascii=False)}`</sub>\n")
+        if st.get("tipo_ia") == "resultado":
+            if interp.get("mensaje_resultado"):
+                estado = "aceptado"
+            else:
+                estado = f"rechazado ({interp.get('rechazado')}), se usa el texto fijo"
+            log(carpeta, f"<sub>IA → mensaje del resultado: {estado}</sub>\n")
+        else:
+            log(carpeta, f"<sub>IA → `{json.dumps({k: interp.get(k) for k in ('accion', 'valor', 'item')}, ensure_ascii=False)}`</sub>\n")
         mostrar(carpeta, data["nuevos"])
         bucle(carpeta, st, data)
     else:

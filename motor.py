@@ -21,6 +21,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
+import resultados as RES
+
 MX = timezone(timedelta(hours=-6))  # hora de México (sin horario de verano)
 
 # Etiquetas para el adolescente: hoja "Control Piloteo" del Excel original (B6:B10).
@@ -130,6 +132,14 @@ class Almacen:
         ruta = self.dir_c / codigo
         return self.cargar(ruta.read_text(encoding="utf-8").strip()) if ruta.exists() else None
 
+    def todas(self):
+        """Todas las sesiones guardadas (para el reporte del admin)."""
+        for ruta in sorted(self.dir_s.glob("*.json")):
+            try:
+                yield json.loads(ruta.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+
     def guardar_resultado(self, s: dict, resultado: dict) -> Path:
         ruta = self.dir_r / f"{s['codigo']}.json"
         self._escribir(ruta, resultado)
@@ -235,7 +245,7 @@ def interpretar_reglas(texto: str) -> dict:
 # --------------------------------------------------------------------------- #
 class Motor:
     def __init__(self, preguntas: list[dict], almacen: Almacen, instrumento: dict, nombre_agente: str,
-                 mensaje_final: str, respuesta_directa: bool = True):
+                 mensaje_final: str, respuesta_directa: bool = True, parametros: "RES.Parametros | None" = None):
         self.preguntas = preguntas
         self.por_id = {p["id"]: p for p in preguntas}
         self.almacen = almacen
@@ -243,6 +253,7 @@ class Motor:
         self.nombre_agente = nombre_agente
         self.mensaje_final = mensaje_final
         self.respuesta_directa = respuesta_directa
+        self.parametros = parametros
 
     # ---- utilidades ----
     @property
@@ -280,7 +291,46 @@ class Motor:
                        if actual else None),
             "escala": [{"valor": v, "etiqueta": ESCALA_CORTA[v]} for v in range(1, 6)],
             "corrigiendo": s.get("corrigiendo"),
+            "resultado": self.vista_resultado(s),
         }
+
+    # ---- resultado (fase 2) ----
+    def valores(self, s: dict) -> dict:
+        return {int(k): r["valor"] for k, r in s["respuestas"].items()}
+
+    def asegurar_resultado(self, s: dict) -> Optional[dict]:
+        """Calcula y guarda el resultado si el test está completo y todavía no lo tiene
+        (también sirve para alumnos que terminaron antes de la fase 2)."""
+        if s.get("estado") != "completo" or not self.parametros:
+            return None
+        if not s.get("resultado"):
+            calc = RES.calcular(self.valores(s), self.parametros)
+            s["resultado"] = {"calculado_en": ahora(), "version_parametros": calc["version_parametros"],
+                              "calculo": calc, "mensaje_ia": None}
+        return s["resultado"]
+
+    def vista_resultado(self, s: dict) -> Optional[dict]:
+        r = self.asegurar_resultado(s)
+        if not r:
+            return None
+        v = RES.vista_alumno(r["calculo"], self.valores(s), self.parametros, s["alumno"].get("nombre"))
+        if r.get("mensaje_ia"):
+            v["mensaje"] = r["mensaje_ia"]
+        return v
+
+    def contexto_resultado_ia(self, s: dict) -> str:
+        """Lo que recibe la IA para escribir el mensaje del resultado: solo nombres, sin cifras."""
+        v = self.vista_resultado(s)
+        datos = {
+            "nombre_alumno": s["alumno"].get("nombre"),
+            # de mayor a menor (el mismo orden de "Los 3 más fuertes" en pantalla)
+            "intereses_mas_altos_en_orden": [
+                next(f"{r['nombre']} ({r['lema']})" for r in v["riasec"] if r["clave"] == k)
+                for k in s["resultado"]["calculo"]["riasec_orden"][:3]],
+            "areas_top3_en_orden": [a["area"] for a in v["top3"]],
+            "fortalezas_que_dijo": v["fortalezas"],
+        }
+        return "<resultado>\n" + json.dumps(datos, ensure_ascii=False, indent=1) + "\n</resultado>"
 
     # ---- inicio / retomar ----
     def nueva(self, nombre: str = "") -> tuple[dict, list]:
@@ -313,7 +363,12 @@ class Motor:
         """Mensajes de bienvenida al regresar. No se guardan en el historial (si no, se
         repetirían cada vez que el alumno recarga la página)."""
         if s["estado"] == "completo":
-            return [{"rol": "agente", "texto": "Este test ya está terminado ✅. ¡Gracias!", "t": ahora()}]
+            nombre = s["alumno"].get("nombre")
+            self.asegurar_resultado(s)  # alumnos que terminaron antes de la fase 2: se calcula al volver
+            self.almacen.guardar(s)
+            return [{"rol": "agente", "t": ahora(),
+                     "texto": f"¡Hola de nuevo{', ' + nombre if nombre else ''}! 👋 Tu test ya está terminado. "
+                              "Aquí abajo está tu resultado 👇"}]
         s["actual"] = s.get("corrigiendo") or self.siguiente_pendiente(s)
         s["pendiente"] = None
         n = len(s["respuestas"])
@@ -363,6 +418,7 @@ class Motor:
             s["estado"] = "completo"
             s["actual"] = None
             s["completada"] = ahora()
+            self.asegurar_resultado(s)
             resultado = self.resultado(s)
             self.almacen.guardar_resultado(s, resultado)
             nuevos.append(self._msg(s, "agente", self.mensaje_final.replace("{codigo}", s["codigo"])))
@@ -535,7 +591,7 @@ class Motor:
         ini = datetime.fromisoformat(s["creada"])
         fin = datetime.fromisoformat(s["completada"]) if s.get("completada") else None
         return {
-            "formato": "vokai-respuestas-v1",
+            "formato": "vokai-respuestas-v2",
             "sesion_id": s["sesion_id"],
             "codigo": s["codigo"],
             "instrumento": s["instrumento"],
@@ -551,4 +607,6 @@ class Motor:
             "nota_valores_en_orden": "Posición 1..60 = ID 1..60 = celdas E5:E64 de la hoja 'Cuestionario' del Excel original.",
             "alertas": s["alertas"],
             "uso_ia": s.get("uso_ia"),
+            # v2 (fase 2): lo mismo de v1 + el resultado calculado igual que el Excel (null si no está completo)
+            "resultado": self.asegurar_resultado(s),
         }

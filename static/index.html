@@ -84,6 +84,53 @@
   form button { height: 44px; padding: 0 16px; border: 0; border-radius: 14px; background: var(--brand-2); color: #062a24; font: inherit; font-weight: 700; cursor: pointer; }
   body.fin .escala, body.fin form { display: none; }
   .nota { max-width: 760px; margin: 4px auto 0; text-align: center; font-size: 11px; color: var(--muted); }
+
+  /* ---- Resultado (fase 2) ---- */
+  .resultado { background: var(--panel); border: 1px solid var(--border); border-radius: 20px; padding: 18px 16px 20px; margin: 6px 0 24px; box-shadow: 0 10px 30px rgba(0,0,0,.07); }
+  .res-cab { display: flex; align-items: center; gap: 10px; }
+  .res-cab .ico { font-size: 30px; }
+  .res-cab h2 { margin: 0; font-size: 21px; line-height: 1.2; }
+  .res-cab small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 400; }
+  .res-msg { background: var(--chip); border-radius: 14px; padding: 12px 14px; margin: 14px 0 6px; }
+  .res-msg p { margin: 0 0 6px; } .res-msg p:last-child { margin: 0; }
+  .resultado h3 { font-size: 16.5px; margin: 22px 0 4px; }
+  .resultado .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 10px; }
+  .int { padding: 9px 10px; border-radius: 12px; margin-bottom: 6px; border: 1px solid transparent; }
+  .int.destacado { background: rgba(108,76,241,.07); border-color: rgba(108,76,241,.25); }
+  .int-top { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 14.5px; }
+  .int-top b { font-size: 15px; }
+  .int-top .lema { color: var(--muted); font-size: 13px; }
+  .int-top .nivel { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--brand); white-space: nowrap; }
+  .int p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+  .int:not(.destacado) p { display: none; }
+  .bar { height: 9px; background: var(--border); border-radius: 99px; overflow: hidden; margin-top: 5px; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--brand), var(--brand-2)); border-radius: 99px; }
+  .int:not(.destacado) .bar i { background: #b9aef5; }
+  .area { border: 1.5px solid var(--card-border); background: var(--card); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+  .area-top { display: flex; gap: 10px; align-items: flex-start; }
+  .lugar { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--brand); color: #fff; display: grid; place-items: center; font-weight: 800; }
+  .area h4 { margin: 2px 0 0; font-size: 16.5px; line-height: 1.25; }
+  .afin { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .afin b { color: var(--brand); font-size: 15px; }
+  .area dl { margin: 10px 0 0; font-size: 14px; }
+  .area dt { font-weight: 700; margin-top: 8px; font-size: 13px; color: var(--brand); text-transform: uppercase; letter-spacing: .03em; }
+  .area dd { margin: 2px 0 0; }
+  .fortalezas { margin: 4px 0 0; padding-left: 20px; font-size: 14.5px; }
+  .fortalezas li { margin: 3px 0; }
+  .aviso-res { margin: 18px 0 14px; padding: 11px 13px; border-radius: 12px; background: #fff7e0; border: 1px solid #f1d98a; color: #5c4700; font-size: 13.5px; }
+  .btn-pdf { width: 100%; height: 50px; border: 0; border-radius: 14px; background: var(--brand); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  .codigo-final { text-align: center; font-size: 12.5px; color: var(--muted); margin: 10px 0 0; }
+  @media (prefers-color-scheme: dark) { .aviso-res { background: #3a3215; border-color: #6b5a1f; color: #f3e3a8; } }
+  @media (min-width: 700px) { .resultado { padding: 26px 28px; } .areas { display: grid; grid-template-columns: 1fr; } }
+  @media print {
+    body { background: #fff !important; display: block; }
+    header, footer, .msg, .no-print { display: none !important; }
+    main { overflow: visible; padding: 0; }
+    .resultado { box-shadow: none; border: 0; margin: 0; padding: 0; }
+    .area, .int, .aviso-res, .fortalezas { break-inside: avoid; }
+    .resultado h3, .resultado .sub { break-after: avoid; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
 </style>
 </head>
 <body>
@@ -166,6 +213,51 @@
     $("barra").style.width = pct + "%";
     $("barraTxt").textContent = `${e.contestadas} de ${e.total} contestadas`;
     if (e.estado === "completo") { document.body.classList.add("fin"); try { localStorage.removeItem(STORE); } catch (_) {} }
+    if (e.resultado) mostrarResultado(e.resultado, e.codigo);
+  }
+
+  // ---- Resultado (fase 2): todo lo que se muestra viene calculado del servidor ----
+  function mostrarResultado(r, codigo) {
+    if (document.getElementById("resultado")) return;
+    const sec = document.createElement("section");
+    sec.className = "resultado"; sec.id = "resultado";
+    const intereses = [...r.riasec].sort((a, b) => b.promedio - a.promedio);
+    sec.innerHTML = `
+      <div class="res-cab"><div class="ico" aria-hidden="true">🧭</div>
+        <h2>Tu resultado VOKai<small>Código ${esc(codigo)}</small></h2></div>
+      <div class="res-msg">${render(r.mensaje)}</div>
+      <h3>Tus intereses</h3>
+      <p class="sub">Los 3 más fuertes: <strong>${r.top_intereses.map(esc).join(" · ")}</strong></p>
+      ${intereses.map(i => `
+        <div class="int${i.destacado ? " destacado" : ""}">
+          <div class="int-top"><b>${esc(i.nombre)}</b><span class="lema">${esc(i.lema)}</span><span class="nivel">${esc(i.nivel)}</span></div>
+          <div class="bar" role="img" aria-label="${esc(i.nombre)}: ${i.porcentaje}%"><i style="width:${i.porcentaje}%"></i></div>
+          <p>${esc(i.frase)}</p>
+        </div>`).join("")}
+      <h3>Tus 3 áreas más afines</h3>
+      <p class="sub">Según tus intereses y lo que dijiste de ti.</p>
+      <div class="areas">${r.top3.map(a => `
+        <div class="area">
+          <div class="area-top"><div class="lugar">${a.lugar}</div>
+            <div><h4>${esc(a.area)}</h4><div class="afin">Afinidad <b>${esc(a.afinidad_texto)}</b></div></div></div>
+          <div class="bar"><i style="width:${parseFloat(a.afinidad_texto)}%"></i></div>
+          <dl>
+            <dt>Carreras</dt><dd>${esc(a.carreras)}</dd>
+            <dt>Dónde estudiarlas</dt><dd><strong>Pública:</strong> ${esc(a.oferta_publica)}<br><strong>Privada:</strong> ${esc(a.oferta_privada)}</dd>
+            <dt>Por qué</dt><dd>${esc(a.justificacion_alumno)}</dd>
+          </dl>
+        </div>`).join("")}</div>
+      ${r.fortalezas.length ? `<h3>${esc(r.fortalezas_titulo)}</h3><p class="sub">${esc(r.fortalezas_intro)}</p>
+        <ul class="fortalezas">${r.fortalezas.map(f => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
+      <div class="aviso-res">ℹ️ ${esc(r.aviso)}</div>
+      <button class="btn-pdf no-print" type="button" id="guardarPdf">⬇️ Guardar mi resultado (PDF)</button>
+      <p class="codigo-final no-print">Con tu código <strong>${esc(codigo)}</strong> puedes volver a ver este resultado en esta página.</p>`;
+    logEl.appendChild(sec);
+    sec.querySelector("#guardarPdf").addEventListener("click", () => {
+      const t = document.title; document.title = `Resultado VOKai ${codigo}`;
+      window.print(); setTimeout(() => { document.title = t; }, 1000);
+    });
+    setTimeout(() => sec.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
   }
   async function api(ruta, body) {
     const res = await fetch(API + ruta, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

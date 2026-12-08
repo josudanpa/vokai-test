@@ -1,6 +1,6 @@
-# VOKai · test vocacional conversacional (fase 1: obtener respuestas)
+# VOKai · test vocacional conversacional
 
-Agente web que acompaña a un estudiante de prepa a contestar las 60 afirmaciones del test VOKai (escala 1 a 5), le explica las que no entiende, valida cada respuesta, permite pausar y retomar, y al final guarda un JSON con las 60 respuestas. **No calcula el perfil** (eso es la fase 2).
+Agente web que acompaña a un estudiante de prepa a contestar las 60 afirmaciones del test VOKai (escala 1 a 5), le explica las que no entiende, valida cada respuesta, permite pausar y retomar, y al final guarda un JSON con las 60 respuestas (fase 1). **Fase 2:** al terminar le muestra su resultado (intereses, Top 3 de áreas con carreras y dónde estudiarlas), calculado exactamente como el Excel del cliente.
 
 Hecho con el mismo patrón que el asistente de soporte de Kommo (Luna) de Manu: FastAPI + una página de chat + `prompt.md` + API de Gemini, desplegable con Dockerfile en EasyPanel.
 
@@ -12,9 +12,13 @@ Hecho con el mismo patrón que el asistente de soporte de Kommo (Luna) de Manu: 
 | `prompt.md` | Instrucciones de la IA: tono, cómo interpreta respuestas, cuándo explica, reglas de neutralidad. |
 | `motor.py` | Orden de las afirmaciones, validación (solo 1-5), confirmaciones, correcciones, pausa/retomar, guardado y JSON final. Reglas de respaldo sin IA. |
 | `ia.py` | Llamada a Gemini (`google-genai`), con salida JSON validada. |
-| `app.py` | Servidor: `/` (chat), `/api/sesion`, `/api/retomar`, `/api/mensaje`, `/api/admin/resultado/{codigo}` (con `ADMIN_KEY`), `/health`. |
+| `app.py` | Servidor: `/` (chat), `/api/sesion`, `/api/retomar`, `/api/mensaje`, `/api/admin/resultado/{codigo}` y `/api/admin/exportar.csv` (con encabezado `X-Admin-Key`), `/health`. |
+| `resultados.py` | **Fase 2.** Calcula el resultado igual que el Excel (promedios, RIASEC, 15 áreas ponderadas, desempate, Top 3). Verificado contra el Excel recalculado por LibreOffice (`pruebas/verificar_contra_excel.py`). |
+| `parametros/` | **Fase 2.** Matriz de carreras, dimensiones y textos para el alumno; se editan sin tocar código (ver `parametros/LEEME.md`). |
+| `prompt-resultado.md` | **Fase 2.** Instrucciones para el mensaje corto de Kai sobre el resultado (sin números; se valida antes de mostrarse). |
 | `static/index.html` | Página del chat (celular primero): botones 1-5, barra de avance, tarjeta por afirmación, código para retomar. |
 | `herramientas/exportar_a_excel.py` | Pega las 60 respuestas de un alumno en una copia del Excel del cliente para que sus fórmulas calculen. |
+| `herramientas/extraer_parametros.py` | Saca de un Excel del cliente los parámetros a `parametros/` (lee las fórmulas). |
 | `pruebas/` | Guiones de alumnos de prueba y el programa que los corre contra el servidor. |
 | `sql/esquema-postgres.sql` | Propuesta de tablas para producción (no aplicada). |
 
@@ -25,6 +29,7 @@ Hecho con el mismo patrón que el asistente de soporte de Kommo (Luna) de Manu: 
 3. El servidor valida: solo guarda si `accion=registrar` y `valor` es 1-5. Con `confirmar` guarda la propuesta y espera un "sí"; con `aclarar`/`redirigir` no avanza; con `corregir` regresa a una anterior; con `pausar` da el código; con `apoyo` (riesgo) responde con la Línea de la Vida y deja una alerta en la sesión.
 4. La afirmación siguiente la muestra el servidor con su **texto exacto** del CSV; la IA nunca la reescribe.
 5. Si Gemini falla, el turno se resuelve con reglas (no se detiene el test).
+6. Al contestar la 60, el servidor calcula el resultado con `resultados.py` y lo guarda en la sesión y en `data/resultados/<codigo>.json` (formato `vokai-respuestas-v2`). Gemini solo escribe el mensaje de bienvenida del resultado; si trae números, términos clínicos o un área fuera del Top 3, se descarta y se usa el texto fijo. El alumno puede guardar su resultado en PDF (botón que abre imprimir/guardar del celular) y volver a verlo con su código. Los que terminaron antes de la fase 2 ven su resultado al volver (se calcula en ese momento).
 
 ## Probar en tu computadora
 
