@@ -34,11 +34,14 @@ from typing import Optional
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+import hmac
+
 import motor as M
+import panel as PANEL
 import resultados as RES
 from ia import ClienteGemini, ClienteGeminiResultado, validar_json, validar_mensaje_resultado
 
@@ -58,7 +61,11 @@ MENSAJE_FINAL = os.getenv(
     "¡Terminaste! 🎉 Contestaste las 60 afirmaciones y tus respuestas quedaron guardadas. Tu código es "
     "**{codigo}**: con él puedes volver a ver tu resultado cuando quieras. Aquí abajo está 👇",
 )
-PARAMETROS_DIR = Path(os.getenv("PARAMETROS_DIR", str(BASE_DIR / "parametros")))
+PARAMETROS_BASE = Path(os.getenv("PARAMETROS_DIR", str(BASE_DIR / "parametros")))
+# Versión de parámetros: vacío = la del Excel (parametros/, "excel-26"); "doc-v1" = la del documento del cliente
+# (parametros/doc-v1/). Cambiarla solo afecta los resultados nuevos; cada resultado guarda su versión.
+PARAMETROS_VERSION = os.getenv("PARAMETROS_VERSION", "").strip()
+PARAMETROS_DIR = PARAMETROS_BASE / PARAMETROS_VERSION if PARAMETROS_VERSION else PARAMETROS_BASE
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 log = logging.getLogger("vocai")
@@ -71,7 +78,16 @@ INSTRUMENTO = {
     "total_items": len(PREGUNTAS),
     "escala": "likert_1_5",
 }
-PARAMETROS = RES.Parametros(PARAMETROS_DIR)  # matriz y dimensiones del Excel (fase 2)
+PARAMETROS = RES.Parametros(PARAMETROS_DIR)  # matriz y dimensiones activas (fase 2)
+for _id, _texto in PARAMETROS.preguntas_cambios.items():  # textos propios de la versión activa (doc-v1: 27, 36, 40)
+    for _p in PREGUNTAS:
+        if _p["id"] == int(_id):
+            _p["texto"] = _texto
+# Todas las versiones disponibles, para que el panel muestre con cuál se calculó cada resultado.
+VERSIONES = {RES.Parametros(PARAMETROS_BASE).version: "excel-26"}
+for _d in sorted(x for x in PARAMETROS_BASE.iterdir() if x.is_dir() and (x / "dimensiones.json").exists()):
+    _p = RES.Parametros(_d)
+    VERSIONES[_p.version] = _p.nombre
 motor = M.Motor(PREGUNTAS, M.Almacen(DATA_DIR), INSTRUMENTO, NOMBRE_AGENTE, MENSAJE_FINAL,
                 respuesta_directa=os.getenv("RESPUESTA_DIRECTA", "1") == "1", parametros=PARAMETROS)
 
@@ -281,48 +297,149 @@ async def resultado(codigo: str, x_admin_key: str = Header(default="")):
 @app.get("/api/admin/exportar.csv")
 async def exportar_csv(x_admin_key: str = Header(default=""), incluir_incompletos: bool = False):
     """Una fila por alumno: datos, 60 respuestas, promedios (con las etiquetas del Excel) y top 3."""
-    if not ADMIN_KEY or x_admin_key != ADMIN_KEY:
+    if not ADMIN_KEY or not hmac.compare_digest(x_admin_key, ADMIN_KEY):
         raise HTTPException(403, "No autorizado.")
-    import csv
-    import io
-    claves = ["COG", "PER", *RES.RIASEC]
-    cab = (["codigo", "nombre", "estado", "inicio", "fin", "contestadas"]
-           + [f"r{i}" for i in range(1, 61)]
-           + [f"prom_{k}" for k in claves] + [f"nivel_{k}" for k in claves]
-           + ["riasec_dominante", "codigo_holland"]
-           + [f"top{n}_{c}" for n in (1, 2, 3) for c in ("clave", "area", "afinidad")]
-           + ["version_parametros", "alertas"])
-    buf = io.StringIO()
-    w = csv.writer(buf)
-    w.writerow(cab)
-    for s in motor.almacen.todas():
-        if s.get("estado") != "completo" and not incluir_incompletos:
-            continue
-        res = (motor.asegurar_resultado(s) or {}).get("calculo")
-        fila = [s["codigo"], s["alumno"].get("nombre") or "", s["estado"], s["creada"], s.get("completada") or "",
-                len(s["respuestas"])]
-        fila += [(s["respuestas"].get(str(i)) or {}).get("valor", "") for i in range(1, 61)]
-        if res:
-            d = res["dimensiones"]
-            fila += [RES.texto_2dec(d[k]["promedio"]) for k in claves]
-            fila += [d[k]["interpretacion_excel"] for k in claves]
-            fila += [res["riasec_dominante"], res["codigo_holland"]]
-            for t in res["top3"]:
-                fila += [t["clave"], t["area"], t["afinidad_texto"]]
-            fila += [res["version_parametros"]]
-        else:
-            fila += [""] * (len(claves) * 2 + 2 + 9 + 1)
-        fila += [len(s.get("alertas") or [])]
-        w.writerow(fila)
-    from fastapi.responses import Response
-    return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+    filas = await asyncio.to_thread(PANEL_OBJ.resumenes)
+    filas = sorted((f for f in filas if f["estado_base"] == "completo" or incluir_incompletos),
+                   key=lambda f: f["creada"] or "")
+    texto = await asyncio.to_thread(PANEL_OBJ.csv, filas)
+    return Response(texto, media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": "attachment; filename=vokai-alumnos.csv"})
+
+
+# --------------------------------------------------------------------------- #
+# Panel de resultados (/panel): equipo de DC y cliente. Misma ADMIN_KEY, cookie firmada de 12 h.
+# --------------------------------------------------------------------------- #
+PANEL_OBJ = PANEL.Panel(motor, VERSIONES, BASE_DIR / "plantillas" / "instrumento-vocacional-26.xlsx",
+                        float(os.getenv("PANEL_ABANDONO_HORAS", "24")))
+
+
+class Entrar(BaseModel):
+    clave: str = Field(max_length=200)
+
+
+class MarcaPrueba(BaseModel):
+    es_prueba: Optional[bool] = None  # None = automático (las que empiezan con "Prueba")
+
+
+def _panel_ok(request: Request) -> bool:
+    if not ADMIN_KEY:
+        return False
+    h = request.headers.get("x-admin-key", "")
+    if h and hmac.compare_digest(h, ADMIN_KEY):
+        return True
+    return PANEL.token_valido(ADMIN_KEY, request.cookies.get(PANEL.COOKIE, ""))
+
+
+def _exigir_panel(request: Request) -> None:
+    if not ADMIN_KEY:
+        raise HTTPException(503, "El panel está apagado: falta configurar ADMIN_KEY.")
+    if not _panel_ok(request):
+        raise HTTPException(401, "Tu sesión del panel venció. Vuelve a entrar.")
+
+
+def _filtros(pruebas: int, estado: str, desde: str, hasta: str, version: str) -> dict:
+    if estado not in ("", "terminado", "en_curso", "abandonado"):
+        raise HTTPException(400, "Estado inválido.")
+    return {"ocultar_pruebas": not pruebas, "estado": estado, "desde": desde[:10], "hasta": hasta[:10],
+            "version": version[:40]}
+
+
+@app.get("/panel")
+async def panel_pagina():
+    return FileResponse(BASE_DIR / "static" / "panel.html", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/panel/entrar")
+async def panel_entrar(req: Entrar, request: Request):
+    if not ADMIN_KEY:
+        raise HTTPException(503, "El panel está apagado: falta configurar ADMIN_KEY.")
+    fallos = _hits["login-fallido:" + _ip(request)]  # máx. 10 claves incorrectas cada 10 min por IP
+    while fallos and time.time() - fallos[0] > 600:
+        fallos.popleft()
+    if len(fallos) >= 10:
+        raise HTTPException(429, "Demasiados intentos con clave incorrecta. Espera unos minutos.")
+    if not hmac.compare_digest(req.clave.strip(), ADMIN_KEY):
+        fallos.append(time.time())
+        log.warning(json.dumps({"evento": "panel_clave_incorrecta", "ip": _ip(request)}))
+        raise HTTPException(401, "Clave incorrecta.")
+    resp = JSONResponse({"ok": True})
+    https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "") == "https"
+    resp.set_cookie(PANEL.COOKIE, PANEL.emitir_token(ADMIN_KEY), max_age=PANEL.DURACION_COOKIE, httponly=True,
+                    samesite="strict", secure=https, path="/")
+    log.info(json.dumps({"evento": "panel_entrada", "ip": _ip(request)}))
+    return resp
+
+
+@app.post("/api/panel/salir")
+async def panel_salir():
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(PANEL.COOKIE, path="/")
+    return resp
+
+
+@app.get("/api/panel/sesion")
+async def panel_sesion(request: Request):
+    return {"ok": _panel_ok(request), "panel_activo": bool(ADMIN_KEY)}
+
+
+@app.get("/api/panel/datos")
+async def panel_datos(request: Request, pruebas: int = 0, estado: str = "", desde: str = "", hasta: str = "",
+                      version: str = "", q: str = ""):
+    _exigir_panel(request)
+    d = await asyncio.to_thread(PANEL_OBJ.datos, **_filtros(pruebas, estado, desde, hasta, version), q=q[:60])
+    d["parametros_activos"] = PARAMETROS.nombre
+    return d
+
+
+@app.get("/api/panel/alumno/{codigo}")
+async def panel_alumno(codigo: str, request: Request):
+    _exigir_panel(request)
+    d = await asyncio.to_thread(PANEL_OBJ.detalle, codigo)
+    if not d:
+        raise HTTPException(404, "No existe ese código.")
+    return d
+
+
+@app.post("/api/panel/alumno/{codigo}/prueba")
+async def panel_marcar_prueba(codigo: str, req: MarcaPrueba, request: Request):
+    _exigir_panel(request)
+    s = motor.almacen.por_codigo(codigo)
+    if not s:
+        raise HTTPException(404, "No existe ese código.")
+    async with _locks[s["sesion_id"]]:
+        PANEL_OBJ.marcar_prueba(codigo, req.es_prueba)
+    log.info(json.dumps({"evento": "panel_marca_prueba", "codigo": codigo, "es_prueba": req.es_prueba}))
+    return {"ok": True}
+
+
+@app.get("/api/panel/exportar.csv")
+async def panel_csv(request: Request, pruebas: int = 0, estado: str = "", desde: str = "", hasta: str = "",
+                    version: str = "", q: str = ""):
+    """El CSV de lo que se ve en la tabla (mismos filtros)."""
+    _exigir_panel(request)
+    d = await asyncio.to_thread(PANEL_OBJ.datos, **_filtros(pruebas, estado, desde, hasta, version), q=q[:60])
+    filas = await asyncio.to_thread(PANEL_OBJ.filas_de, [a["codigo"] for a in d["alumnos"]])
+    texto = await asyncio.to_thread(PANEL_OBJ.csv, filas)
+    return Response(texto, media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": "attachment; filename=vokai-panel.csv"})
+
+
+@app.get("/api/panel/excel/{codigo}")
+async def panel_excel(codigo: str, request: Request):
+    _exigir_panel(request)
+    datos = await asyncio.to_thread(PANEL_OBJ.excel, codigo)
+    if datos is None:
+        raise HTTPException(404, "No existe ese código o falta la plantilla de Excel.")
+    nombre = f"VOKai-{codigo.upper()}-instrumento-vocacional-26.xlsx"
+    return Response(datos, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f"attachment; filename={nombre}"})
 
 
 @app.get("/health")
 async def health():
     return {"ok": True, "ia": IA_MODO, "modelo": MODEL if gemini else None, "afirmaciones": len(PREGUNTAS),
-            "parametros": PARAMETROS.version}
+            "parametros": PARAMETROS.version, "parametros_version": PARAMETROS.nombre}
 
 
 @app.get("/")

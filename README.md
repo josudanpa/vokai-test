@@ -14,6 +14,8 @@ Hecho con el mismo patrón que el asistente de soporte de Kommo (Luna) de Manu: 
 | `ia.py` | Llamada a Gemini (`google-genai`), con salida JSON validada. |
 | `app.py` | Servidor: `/` (chat), `/api/sesion`, `/api/retomar`, `/api/mensaje`, `/api/admin/resultado/{codigo}` y `/api/admin/exportar.csv` (con encabezado `X-Admin-Key`), `/health`. |
 | `resultados.py` | **Fase 2.** Calcula el resultado igual que el Excel (promedios, RIASEC, 15 áreas ponderadas, desempate, Top 3). Verificado contra el Excel recalculado por LibreOffice (`pruebas/verificar_contra_excel.py`). |
+| `panel.py`, `static/panel.html` | **Panel de resultados** en `/panel` (8-dic): resumen, intereses y áreas en conjunto, promedios con etiquetas del Excel, promedio por afirmación, alfa de Cronbach, tabla de alumnos con detalle, CSV, Excel del cliente por alumno y marca de pruebas. Acceso con `ADMIN_KEY` (cookie firmada de 12 h). |
+| `plantillas/instrumento-vocacional-26.xlsx` | Excel original del cliente; el panel pega ahí las respuestas de un alumno para descargarlo. |
 | `parametros/` | **Fase 2.** Matriz de carreras, dimensiones y textos para el alumno; se editan sin tocar código (ver `parametros/LEEME.md`). |
 | `prompt-resultado.md` | **Fase 2.** Instrucciones para el mensaje corto de Kai sobre el resultado (sin números; se valida antes de mostrarse). |
 | `static/index.html` | Página del chat (celular primero): botones 1-5, barra de avance, tarjeta por afirmación, código para retomar. |
@@ -30,6 +32,13 @@ Hecho con el mismo patrón que el asistente de soporte de Kommo (Luna) de Manu: 
 4. La afirmación siguiente la muestra el servidor con su **texto exacto** del CSV; la IA nunca la reescribe.
 5. Si Gemini falla, el turno se resuelve con reglas (no se detiene el test).
 6. Al contestar la 60, el servidor calcula el resultado con `resultados.py` y lo guarda en la sesión y en `data/resultados/<codigo>.json` (formato `vokai-respuestas-v2`). Gemini solo escribe el mensaje de bienvenida del resultado; si trae números, términos clínicos o un área fuera del Top 3, se descarta y se usa el texto fijo. El alumno puede guardar su resultado en PDF (botón que abre imprimir/guardar del celular) y volver a verlo con su código. Los que terminaron antes de la fase 2 ven su resultado al volver (se calcula en ese momento).
+
+## Panel de resultados (`/panel`)
+
+- Abrir `https://<dominio>/panel` y escribir la `ADMIN_KEY`. Se entrega una cookie firmada (HttpOnly, SameSite=Strict, 12 h); la clave no queda en la URL ni en el navegador. Hay 10 intentos fallidos cada 10 minutos por IP.
+- **Pruebas:** "Ocultar pruebas" (activado por defecto) saca las sesiones cuyo nombre empieza con "Prueba" y las que alguien marque con "Es prueba" en el detalle. No se borra nada.
+- Lee el mismo `/data`. Cada sesión se resume una vez y queda en memoria; solo se vuelven a leer los archivos que cambian. Con 1,000 alumnos: 1.1 s la primera carga después de reiniciar, 0.3 s después; CSV de todos en 0.4 s.
+- `pruebas/generar_datos_panel.py` crea alumnos sintéticos para probar (nunca en producción). `pruebas/verificar_panel.py` compara los números del panel contra un cálculo independiente. `pruebas/prueba_navegador_panel.py` lo prueba en navegador.
 
 ## Probar en tu computadora
 

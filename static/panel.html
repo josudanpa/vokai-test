@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>VOKai · Panel de resultados</title>
+<style>
+  :root {
+    --bg: #f6f5fb; --panel: #fff; --text: #1e1b2e; --muted: #6b6880; --border: #e4e1ef;
+    --brand: #6c4cf1; --brand-2: #19c3a6; --chip: #efeafe; --warn: #b42318; --warn-bg: #fdecea;
+    --ok: #127a5c; --c-cog: #6c4cf1; --c-per: #19a0c3; --c-int: #e08a1e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  button, input, select { font: inherit; }
+  .oculto { display: none !important; }
+  header { background: var(--panel); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5; }
+  .top { max-width: 1200px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .logo { font-weight: 800; font-size: 19px; } .logo b { color: var(--brand); }
+  .logo small { font-weight: 500; color: var(--muted); font-size: 13px; margin-left: 6px; }
+  .badge { font-size: 12px; background: var(--chip); border-radius: 99px; padding: 3px 10px; color: var(--brand); font-weight: 600; }
+  .der { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .btn { border: 1px solid var(--border); background: var(--panel); border-radius: 10px; padding: 7px 12px; cursor: pointer; color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+  .btn:hover { border-color: var(--brand); }
+  .btn.pri { background: var(--brand); color: #fff; border-color: var(--brand); }
+  main { max-width: 1200px; margin: 0 auto; padding: 14px 16px 60px; }
+  .filtros { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
+  .filtros label { font-size: 12px; color: var(--muted); display: grid; gap: 3px; }
+  .filtros select, .filtros input[type=date], .filtros input[type=search] { border: 1px solid var(--border); border-radius: 9px; padding: 6px 8px; background: #fff; min-width: 130px; }
+  .switch { display: flex !important; align-items: center; gap: 6px; font-size: 14px !important; color: var(--text) !important; padding-bottom: 6px; }
+  .switch input { width: 18px; height: 18px; accent-color: var(--brand); }
+  .tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0; }
+  .tarjeta { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; }
+  .tarjeta .n { font-size: 28px; font-weight: 800; line-height: 1.1; }
+  .tarjeta .l { color: var(--muted); font-size: 13px; }
+  .tarjeta .s { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .tarjeta.alerta { border-color: #f3b4ad; background: var(--warn-bg); } .tarjeta.alerta .n { color: var(--warn); }
+  section.caja { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; margin: 14px 0; }
+  section.caja > h2 { font-size: 17px; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px 22px; }
+  .rejilla h3 { font-size: 14.5px; margin: 6px 0 8px; }
+  .barra { display: grid; grid-template-columns: minmax(110px, 38%) 1fr 64px; gap: 8px; align-items: center; font-size: 13.5px; margin: 5px 0; }
+  .barra .et { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .barra .tr { background: #eeecf6; border-radius: 99px; height: 12px; overflow: hidden; }
+  .barra .tr i { display: block; height: 100%; background: linear-gradient(90deg, var(--brand), var(--brand-2)); border-radius: 99px; }
+  .barra .v { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .barra.apilada { grid-template-columns: 1fr 64px; gap: 2px 8px; margin: 7px 0; }
+  .barra.apilada .et { grid-column: 1 / -1; white-space: normal; line-height: 1.25; }
+  .dim { display: grid; grid-template-columns: 120px 1fr; gap: 6px 12px; align-items: center; padding: 7px 0; border-bottom: 1px dashed var(--border); }
+  .dim:last-child { border: 0; }
+  .dim .nombre b { display: block; } .dim .nombre span { color: var(--muted); font-size: 12.5px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+  .chip { background: var(--chip); border-radius: 99px; padding: 2px 9px; font-size: 12px; }
+  .items { columns: 2 380px; column-gap: 26px; }
+  .item { break-inside: avoid; display: grid; grid-template-columns: 30px 1fr 44px; gap: 6px; align-items: center; font-size: 12.5px; padding: 3px 0; }
+  .item .num { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+  .item .tx { overflow: hidden; }
+  .item .tx div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .tr { background: #eeecf6; border-radius: 99px; height: 7px; margin-top: 2px; overflow: hidden; }
+  .item .tr i { display: block; height: 100%; border-radius: 99px; }
+  .item .v { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .leyenda { display: flex; gap: 14px; font-size: 12px; color: var(--muted); flex-wrap: wrap; margin-bottom: 8px; }
+  .leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+  .alfa { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .alfa div { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+  .alfa b { font-size: 22px; display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; border-bottom: 1px solid var(--border); padding: 7px 6px; position: sticky; top: 0; background: var(--panel); }
+  td { border-bottom: 1px solid var(--border); padding: 8px 6px; vertical-align: top; }
+  tbody tr.fila { cursor: pointer; } tbody tr.fila:hover { background: #faf9ff; }
+  .estado { font-size: 12px; border-radius: 99px; padding: 2px 8px; white-space: nowrap; font-weight: 600; }
+  .estado.terminado { background: #e3f6ef; color: var(--ok); } .estado.en_curso { background: #fff4d6; color: #8a6100; } .estado.abandonado { background: #eee; color: #666; }
+  .prueba { font-size: 11px; background: #eee; color: #555; border-radius: 6px; padding: 1px 6px; margin-left: 4px; }
+  .alerta-mini { color: var(--warn); font-weight: 700; }
+  .tabla-cont { overflow-x: auto; }
+  .vacio { color: var(--muted); padding: 18px 0; text-align: center; }
+  /* login */
+  .login { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+  .login form { width: 100%; max-width: 380px; background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 26px 22px; display: grid; gap: 12px; }
+  .login h1 { margin: 0; font-size: 22px; } .login p { margin: 0; color: var(--muted); font-size: 14px; }
+  .login input { border: 1.5px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+  .login button { height: 46px; border: 0; border-radius: 12px; background: var(--brand); color: #fff; font-weight: 700; cursor: pointer; }
+  .error { color: var(--warn); font-size: 13.5px; min-height: 1em; }
+  /* detalle */
+  .modal { position: fixed; inset: 0; background: rgba(20, 16, 40, .45); z-index: 20; display: flex; justify-content: flex-end; }
+  .hoja { background: var(--bg); width: min(980px, 100%); height: 100%; overflow-y: auto; padding: 0 0 40px; }
+  .hoja-cab { position: sticky; top: 0; background: var(--panel); border-bottom: 1px solid var(--border); padding: 12px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; z-index: 2; }
+  .hoja-cab h2 { margin: 0; font-size: 18px; }
+  .hoja-cuerpo { padding: 4px 16px; }
+  .datos { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; color: var(--muted); margin: 8px 0; }
+  .datos b { color: var(--text); }
+  .alertas { background: var(--warn-bg); border: 1px solid #f3b4ad; border-radius: 12px; padding: 10px 12px; color: #6a1b13; }
+  .area { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; background: #fffdf5; }
+  .area b { display: block; } .area small { color: var(--muted); }
+  .resp td:nth-child(3) { text-align: center; font-weight: 800; font-size: 15px; }
+  .literal { color: var(--brand); font-style: italic; }
+  .como { font-size: 11px; color: var(--muted); }
+  @media (max-width: 700px) {
+    .top { padding: 8px 12px; } main { padding: 10px 10px 50px; }
+    .tarjeta .n { font-size: 24px; }
+    .barra { grid-template-columns: minmax(90px, 42%) 1fr 54px; font-size: 12.5px; }
+    .dim { grid-template-columns: 1fr; }
+    table.alumnos thead { display: none; }
+    table.alumnos tr.fila { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 10px 4px; border-bottom: 1px solid var(--border); }
+    table.alumnos td { border: 0; padding: 0; }
+    table.alumnos td.c-nombre { font-weight: 700; } table.alumnos td.c-estado { grid-column: 1 / -1; }
+    table.alumnos td.vacia { display: none; }
+    table.alumnos td.c-top1, table.alumnos td.c-dom, table.alumnos td.c-fecha, table.alumnos td.c-ver { grid-column: 1 / -1; color: var(--muted); font-size: 12.5px; }
+    table.alumnos td.c-codigo { color: var(--muted); font-size: 12.5px; text-align: right; }
+    .hoja { width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="login oculto" id="vLogin">
+  <form id="fLogin" autocomplete="off">
+    <h1>VO<b style="color:var(--brand)">Kai</b> · Panel</h1>
+    <p>Resultados del test vocacional. Escribe la clave de acceso que te compartió Digital Crew.</p>
+    <input id="clave" type="password" placeholder="Clave de acceso" autocomplete="current-password" required>
+    <button type="submit">Entrar</button>
+    <div class="error" id="eLogin"></div>
+  </form>
+</div>
+
+<div id="vApp" class="oculto">
+  <header>
+    <div class="top">
+      <div class="logo">VO<b>Kai</b><small>Panel de resultados</small></div>
+      <span class="badge" id="bParam" title="Juego de parámetros con el que se calculan los resultados nuevos"></span>
+      <div class="der">
+        <span class="sub" id="tGen" style="margin:0"></span>
+        <button class="btn" id="bSalir" type="button">Salir</button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <div class="filtros">
+      <label class="switch"><input type="checkbox" id="fPruebas" checked> Ocultar pruebas</label>
+      <label>Estado<select id="fEstado">
+        <option value="">Todos</option><option value="terminado">Terminados</option>
+        <option value="en_curso">En curso</option><option value="abandonado">Abandonados</option></select></label>
+      <label>Desde<input type="date" id="fDesde"></label>
+      <label>Hasta<input type="date" id="fHasta"></label>
+      <label>Versión del cálculo<select id="fVersion"><option value="">Todas</option></select></label>
+      <button class="btn" id="bActualizar" type="button">↻ Actualizar</button>
+    </div>
+
+    <div class="tarjetas" id="tarjetas"></div>
+
+    <section class="caja">
+      <h2>En conjunto</h2>
+      <p class="sub" id="subConjunto"></p>
+      <div class="rejilla">
+        <div><h3>Interés dominante (RIASEC)</h3><div id="gDom"></div></div>
+        <div><h3>Áreas en el 1er lugar</h3><div id="gTop1"></div></div>
+        <div><h3>Áreas que aparecen en el Top 3</h3><div id="gTop3"></div></div>
+        <div><h3>Versión del cálculo usada</h3><div id="gVer"></div></div>
+      </div>
+    </section>
+
+    <section class="caja">
+      <h2>Promedios por dimensión</h2>
+      <p class="sub">Promedio de 1 a 5 de los alumnos que terminaron, y cuántos caen en cada etiqueta del Excel del cliente (uso interno; al alumno no se le muestran las de cognitivo y personalidad).</p>
+      <div id="gDims"></div>
+    </section>
+
+    <section class="caja">
+      <h2>Promedio por afirmación</h2>
+      <p class="sub">Las 60 afirmaciones, con las respuestas de todos los alumnos filtrados (también los que no han terminado).
+        <label style="margin-left:8px"><select id="fOrdenItems"><option value="id">Por número</option><option value="alto">De mayor a menor</option><option value="bajo">De menor a mayor</option></select></label></p>
+      <div class="leyenda"><span><i style="background:var(--c-cog)"></i>Cognitivo (1-20)</span><span><i style="background:var(--c-per)"></i>Personalidad (21-40)</span><span><i style="background:var(--c-int)"></i>Intereses (41-60)</span></div>
+      <div class="items" id="gItems"></div>
+    </section>
+
+    <section class="caja">
+      <h2>Calidad de las respuestas (piloteo)</h2>
+      <p class="sub">Alfa de Cronbach por escala, con los alumnos que terminaron: qué tan consistentes son las respuestas dentro de cada escala. Como guía, 0.70 o más es aceptable; en escalas de solo 3-4 ítems (las RIASEC) es normal que salga más bajo. Se calcula por interés y no para el bloque RIASEC completo, porque son 6 intereses distintos. Se necesitan al menos 3 alumnos.</p>
+      <div class="alfa" id="gAlfa"></div>
+    </section>
+
+    <section class="caja">
+      <h2>Alumnos</h2>
+      <div class="filtros" style="border:0;padding:0;margin-bottom:8px">
+        <label style="flex:1">Buscar por nombre o código<input type="search" id="fBuscar" placeholder="Ej. Mariana o VK-..." style="width:100%"></label>
+        <a class="btn" id="bCsv" href="#">⬇ CSV de esta tabla</a>
+        <a class="btn" id="bCsvTodo" href="#">⬇ CSV de todos</a>
+      </div>
+      <p class="sub" id="subTabla"></p>
+      <div class="tabla-cont">
+        <table class="alumnos">
+          <thead><tr><th>Nombre</th><th>Código</th><th>Inicio (hora de México)</th><th>Estado</th><th>Dominante</th><th>1er lugar</th><th>Versión</th></tr></thead>
+          <tbody id="tAlumnos"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="modal oculto" id="vDetalle"><div class="hoja" id="hoja"></div></div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  const fecha = iso => { if (!iso) return "—"; const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/); return m ? `${m[3]}-${MESES[+m[2] - 1]}-${m[1]} ${m[4]}:${m[5]}` : iso; };
+  const ESTADO = { terminado: "Terminado", en_curso: "En curso", abandonado: "Abandonado" };
+  let datos = null;
+
+  async function api(ruta, opts = {}) {
+    const r = await fetch(ruta, { credentials: "same-origin", ...opts });
+    if (r.status === 401) { mostrarLogin("Tu sesión venció. Vuelve a entrar."); throw new Error("401"); }
+    let j = {}; try { j = await r.json(); } catch (_) {}
+    if (!r.ok) throw new Error(j.detail || "No pude cargar los datos.");
+    return j;
+  }
+  function mostrarLogin(msg) { $("vApp").classList.add("oculto"); $("vLogin").classList.remove("oculto"); $("eLogin").textContent = msg || ""; $("clave").focus(); }
+  function mostrarApp() { $("vLogin").classList.add("oculto"); $("vApp").classList.remove("oculto"); }
+
+  $("fLogin").addEventListener("submit", async e => {
+    e.preventDefault(); $("eLogin").textContent = "";
+    try {
+      const r = await fetch("/api/panel/entrar", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clave: $("clave").value }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.detail || "No se pudo entrar.");
+      $("clave").value = ""; mostrarApp(); cargar();
+    } catch (err) { $("eLogin").textContent = err.message; }
+  });
+  $("bSalir").addEventListener("click", async () => { await fetch("/api/panel/salir", { method: "POST", credentials: "same-origin" }); mostrarLogin(); });
+
+  function params(extra = {}) {
+    const p = new URLSearchParams();
+    if (!$("fPruebas").checked) p.set("pruebas", "1");
+    for (const [k, id] of [["estado", "fEstado"], ["desde", "fDesde"], ["hasta", "fHasta"], ["version", "fVersion"]]) if ($(id).value) p.set(k, $(id).value);
+    for (const [k, v] of Object.entries(extra)) if (v) p.set(k, v);
+    return p.toString();
+  }
+  async function cargar() {
+    try {
+      datos = await api("/api/panel/datos?" + params({ q: $("fBuscar").value.trim() }));
+      pintar();
+    } catch (err) { if (err.message !== "401") alert(err.message); }
+  }
+  ["fPruebas", "fEstado", "fDesde", "fHasta", "fVersion"].forEach(id => $(id).addEventListener("change", cargar));
+  $("bActualizar").addEventListener("click", cargar);
+  let t; $("fBuscar").addEventListener("input", () => { clearTimeout(t); t = setTimeout(cargar, 300); });
+  $("fOrdenItems").addEventListener("change", () => pintarItems());
+  $("bCsv").addEventListener("click", e => { e.preventDefault(); location.href = "/api/panel/exportar.csv?" + params({ q: $("fBuscar").value.trim() }); });
+  $("bCsvTodo").addEventListener("click", e => { e.preventDefault(); location.href = "/api/panel/exportar.csv?pruebas=1"; });
+
+  const barras = (lista, total, et, val, txt, apilada) => lista.length ? lista.map(x => {
+    const v = val(x), pct = total ? Math.round(100 * v / total) : 0;
+    return `<div class="barra${apilada ? " apilada" : ""}"><span class="et" title="${esc(et(x))}">${esc(et(x))}</span><span class="tr"><i style="width:${total ? 100 * v / total : 0}%"></i></span><span class="v">${txt ? txt(x) : `${v} · ${pct}%`}</span></div>`;
+  }).join("") : `<div class="vacio">Sin alumnos que hayan terminado con estos filtros.</div>`;
+
+  function pintar() {
+    const r = datos.resumen, c = datos.conjunto;
+    $("bParam").textContent = "Cálculo activo: " + datos.parametros_activos;
+    $("tGen").textContent = "Actualizado " + fecha(datos.generado).slice(-5);
+    const sel = $("fVersion"), actual = sel.value;
+    sel.innerHTML = `<option value="">Todas</option>` + datos.versiones_disponibles.map(v => `<option${v === actual ? " selected" : ""}>${esc(v)}</option>`).join("");
+    const tarjeta = (n, l, s, cls) => `<div class="tarjeta${cls ? " " + cls : ""}"><div class="n">${n ?? "—"}</div><div class="l">${l}</div>${s ? `<div class="s">${s}</div>` : ""}</div>`;
+    $("tarjetas").innerHTML =
+      tarjeta(r.iniciados, "Tests iniciados") +
+      tarjeta(r.terminados, "Terminados") +
+      tarjeta(r.en_curso, "En curso", "con actividad en las últimas 24 h") +
+      tarjeta(r.abandonados, "Abandonados", "sin terminar y sin actividad 24 h") +
+      tarjeta(r.porcentaje_terminacion == null ? "—" : r.porcentaje_terminacion + "%", "Terminación") +
+      tarjeta(r.tiempo_promedio_min == null ? "—" : r.tiempo_promedio_min + " min", "Tiempo promedio", r.tiempo_mediana_min == null ? "" : `mediana ${r.tiempo_mediana_min} min`) +
+      tarjeta(r.alumnos_con_alertas, "Alertas de riesgo", r.alertas ? `${r.alertas} mensaje(s); revisa el detalle` : "ninguna", r.alumnos_con_alertas ? "alerta" : "");
+    $("subConjunto").textContent = `${c.terminados} alumno(s) que terminaron con estos filtros.`;
+    $("gDom").innerHTML = barras(c.terminados ? c.dominante : [], c.terminados, x => `${x.nombre} (${x.clave})`, x => x.n);
+    $("gTop1").innerHTML = barras(c.top1, c.terminados, x => x.area, x => x.n, null, true);
+    $("gTop3").innerHTML = barras(c.top3, c.terminados, x => x.area, x => x.n, x => `${x.n} · ${Math.round(100 * x.n / c.terminados)}%`, true);
+    $("gVer").innerHTML = barras(Object.entries(c.versiones).map(([k, v]) => ({ k, v })), c.terminados, x => x.k || "—", x => x.v);
+    $("gDims").innerHTML = c.terminados ? c.dimensiones.map(d => `
+      <div class="dim"><div class="nombre"><b>${esc(d.nombre)}</b><span>${d.clave}</span></div>
+        <div><div class="barra" style="grid-template-columns:1fr 64px;margin:0"><span class="tr"><i style="width:${d.promedio / 5 * 100}%"></i></span><span class="v"><b>${d.promedio.toFixed(2)}</b> / 5</span></div>
+        <div class="chips">${Object.entries(d.etiquetas).sort((a, b) => b[1] - a[1]).map(([e, n]) => `<span class="chip">${esc(e)}: <b>${n}</b></span>`).join("")}</div></div>
+      </div>`).join("") : `<div class="vacio">Sin alumnos que hayan terminado con estos filtros.</div>`;
+    pintarItems();
+    $("gAlfa").innerHTML = Object.entries(c.alfa).map(([b, a]) => `<div><span class="sub" style="margin:0">${esc(b)}</span><b>${a == null ? "—" : a.toFixed(3)}</b><span class="sub" style="margin:0">${a == null ? "faltan datos" : a >= 0.8 ? "buena" : a >= 0.7 ? "aceptable" : "baja: revisar"}</span></div>`).join("");
+    const al = datos.alumnos;
+    $("subTabla").textContent = `${al.length} alumno(s). Toca uno para ver su detalle.`;
+    $("tAlumnos").innerHTML = al.length ? al.map(a => `
+      <tr class="fila" data-c="${esc(a.codigo)}">
+        <td class="c-nombre">${esc(a.nombre || "(sin nombre)")}${a.es_prueba ? '<span class="prueba">prueba</span>' : ""}${a.alertas ? ` <span class="alerta-mini" title="alertas">⚠ ${a.alertas}</span>` : ""}</td>
+        <td class="c-codigo">${esc(a.codigo)}</td>
+        <td class="c-fecha">${fecha(a.creada)}</td>
+        <td class="c-estado"><span class="estado ${a.estado}">${ESTADO[a.estado]}${a.estado === "terminado" ? "" : ` ${a.contestadas}/60`}</span></td>
+        <td class="c-dom${a.dominante_nombre ? "" : " vacia"}">${a.dominante_nombre ? esc(a.dominante_nombre) : "—"}</td>
+        <td class="c-top1${a.top1 ? "" : " vacia"}">${a.top1 ? `${esc(a.top1.area)} · <b>${esc(a.top1.afinidad_texto)}</b>` : "—"}</td>
+        <td class="c-ver${a.version ? "" : " vacia"}">${esc(a.version || "—")}</td>
+      </tr>`).join("") : `<tr><td colspan="7" class="vacio">No hay alumnos con estos filtros.</td></tr>`;
+    document.querySelectorAll("tr.fila").forEach(tr => tr.addEventListener("click", () => abrir(tr.dataset.c)));
+  }
+  function pintarItems() {
+    if (!datos) return;
+    const orden = $("fOrdenItems").value;
+    const items = [...datos.conjunto.por_item];
+    if (orden !== "id") items.sort((a, b) => ((a.promedio ?? -1) - (b.promedio ?? -1)) * (orden === "alto" ? -1 : 1) || a.id - b.id);
+    const color = id => id <= 20 ? "var(--c-cog)" : id <= 40 ? "var(--c-per)" : "var(--c-int)";
+    $("gItems").innerHTML = items.map(i => `
+      <div class="item" title="${esc(i.texto)} (n = ${i.n})"><span class="num">${i.id}</span>
+        <div class="tx"><div>${esc(i.texto)}</div><div class="tr"><i style="width:${(i.promedio || 0) / 5 * 100}%;background:${color(i.id)}"></i></div></div>
+        <span class="v">${i.promedio == null ? "—" : i.promedio.toFixed(2)}</span></div>`).join("");
+  }
+
+  async function abrir(codigo) {
+    let d; try { d = await api("/api/panel/alumno/" + encodeURIComponent(codigo)); } catch (err) { if (err.message !== "401") alert(err.message); return; }
+    const v = d.vista_alumno;
+    $("hoja").innerHTML = `
+      <div class="hoja-cab">
+        <button class="btn" id="bCerrar" type="button">← Volver</button>
+        <h2>${esc(d.nombre || "(sin nombre)")}</h2><span class="estado ${d.estado}">${ESTADO[d.estado]}${d.estado === "terminado" ? "" : ` ${d.contestadas}/60`}</span>
+        <div class="der">
+          <label class="switch" style="padding:0"><input type="checkbox" id="dPrueba" ${d.es_prueba ? "checked" : ""}> Es prueba</label>
+          <a class="btn pri" href="/api/panel/excel/${encodeURIComponent(d.codigo)}">⬇ Excel del cliente</a>
+        </div>
+      </div>
+      <div class="hoja-cuerpo">
+        <div class="datos"><span>Código <b>${esc(d.codigo)}</b></span><span>Inicio <b>${fecha(d.creada)}</b></span><span>Fin <b>${fecha(d.completada)}</b></span>
+          <span>Duración <b>${d.duracion_min == null ? "—" : d.duracion_min + " min"}</b></span><span>Cálculo <b>${esc(d.version || "—")}</b>${d.version_huella ? ` <small>(${esc(d.version_huella)})</small>` : ""}</span>
+          <span>Aclaraciones pedidas <b>${d.aclaraciones_total}</b></span></div>
+        ${d.alertas.length ? `<div class="alertas"><b>⚠ Alertas de riesgo (${d.alertas.length})</b>${d.alertas.map(a => `<div>${fecha(a.t)} · afirmación ${a.item}: “${esc(a.texto)}”</div>`).join("")}</div>` : ""}
+        ${v ? `
+        <section class="caja"><h2>Lo que vio el alumno</h2>
+          <p class="sub">${esc(v.mensaje)}</p>
+          <div class="rejilla"><div><h3>Intereses (3 más fuertes: ${v.top_intereses.map(esc).join(" · ")})</h3>
+            ${[...v.riasec].sort((a, b) => b.promedio - a.promedio).map(i => `<div class="barra"><span class="et">${i.destacado ? "<b>" : ""}${esc(i.nombre)}${i.destacado ? "</b>" : ""}</span><span class="tr"><i style="width:${i.porcentaje}%"></i></span><span class="v">${i.promedio.toFixed(2)}</span></div>`).join("")}</div>
+          <div><h3>Top 3</h3>${v.top3.map(a => `<div class="area"><b>${a.lugar}. ${esc(a.area)} · ${esc(a.afinidad_texto)}</b><small>${esc(a.carreras)}</small><br><small><b style="display:inline">Pública:</b> ${esc(a.oferta_publica)} · <b style="display:inline">Privada:</b> ${esc(a.oferta_privada)}</small></div>`).join("")}</div></div>
+          ${v.fortalezas.length ? `<h3>Fortalezas que se le mostraron</h3><ul>${v.fortalezas.map(f => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
+        </section>
+        <section class="caja"><h2>Dimensiones con etiquetas del Excel</h2><p class="sub">Uso interno del equipo.</p>
+          <table><thead><tr><th>Dimensión</th><th>Promedio</th><th>%</th><th>Etiqueta del Excel</th></tr></thead><tbody>
+          ${d.dimensiones_excel.map(x => `<tr><td>${esc(x.nombre)} <small>(${x.clave})</small></td><td>${x.promedio}</td><td>${x.porcentaje}</td><td>${esc(x.etiqueta)}</td></tr>`).join("")}</tbody></table>
+          <h3>Las 15 áreas</h3>
+          <table><thead><tr><th>#</th><th>Área</th><th>Clave</th><th>Afinidad</th><th>Puntaje</th></tr></thead><tbody>
+          ${d.ranking.map(x => `<tr><td>${x.ranking}</td><td>${esc(x.area)}</td><td>${x.clave}</td><td>${x.afinidad}</td><td>${x.puntaje}/5</td></tr>`).join("")}</tbody></table>
+        </section>` : `<section class="caja"><p class="sub" style="margin:0">Todavía no termina: el resultado aparece cuando conteste las 60.</p></section>`}
+        <section class="caja"><h2>Sus 60 respuestas</h2><p class="sub">Cuando no usó los botones, se muestra lo que escribió.</p>
+          <div class="tabla-cont"><table class="resp"><thead><tr><th>#</th><th>Afirmación</th><th>Valor</th><th>Cómo contestó</th></tr></thead><tbody>
+          ${d.respuestas.map(x => `<tr><td>${x.id}</td><td>${esc(x.texto)}</td><td>${x.valor ?? "—"}</td><td>${x.valor == null ? '<span class="como">sin contestar</span>' : `<span class="como">${({ boton: "botón", directo: "número", ia: "con sus palabras (IA)", reglas: "con sus palabras", confirmacion: "confirmó la propuesta" })[x.como] || esc(x.como)}${x.aclaraciones ? ` · pidió explicación ${x.aclaraciones}×` : ""}${x.correcciones ? " · corrigió" : ""}</span>${x.texto_literal && x.como !== "directo" ? `<div class="literal">“${esc(x.texto_literal)}”</div>` : ""}`}</td></tr>`).join("")}
+          </tbody></table></div></section>
+      </div>`;
+    $("vDetalle").classList.remove("oculto");
+    document.body.style.overflow = "hidden";
+    $("bCerrar").addEventListener("click", cerrar);
+    $("dPrueba").addEventListener("change", async e => {
+      try { await api(`/api/panel/alumno/${encodeURIComponent(d.codigo)}/prueba`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ es_prueba: e.target.checked }) }); cargar(); }
+      catch (err) { if (err.message !== "401") alert(err.message); }
+    });
+  }
+  function cerrar() { $("vDetalle").classList.add("oculto"); document.body.style.overflow = ""; }
+  $("vDetalle").addEventListener("click", e => { if (e.target.id === "vDetalle") cerrar(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") cerrar(); });
+
+  fetch("/api/panel/sesion", { credentials: "same-origin" }).then(r => r.json()).then(j => {
+    if (!j.panel_activo) { mostrarLogin("El panel está apagado: falta configurar ADMIN_KEY en el servidor."); return; }
+    if (j.ok) { mostrarApp(); cargar(); } else mostrarLogin();
+  }).catch(() => mostrarLogin("No pude conectarme."));
+})();
+</script>
+</body>
+</html>
