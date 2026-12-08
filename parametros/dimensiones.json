@@ -1,0 +1,246 @@
+{
+ "fuente": "Instrumento vocacional-26.xlsx (hojas 'Resultados y Perfil' y 'Matriz Carreras'), extraído con herramientas/extraer_parametros.py",
+ "escala": {
+  "min": 1,
+  "max": 5
+ },
+ "dimensiones": [
+  {
+   "clave": "COG",
+   "nombre_excel": "Indicador Cognitivo Estimado (WAIS)",
+   "items": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+   ],
+   "interpretacion_excel": [
+    {
+     "desde": 4.0,
+     "etiqueta": "Alto / Superior"
+    },
+    {
+     "desde": 3.0,
+     "etiqueta": "Promedio / Adecuado"
+    },
+    {
+     "desde": null,
+     "etiqueta": "Requiere Desarrollo"
+    }
+   ],
+   "celda_excel": "'Resultados y Perfil'!C5"
+  },
+  {
+   "clave": "PER",
+   "nombre_excel": "Estructura de Personalidad (16PF)",
+   "items": [
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40
+   ],
+   "interpretacion_excel": [
+    {
+     "desde": 4.0,
+     "etiqueta": "Alta Estabilidad / Adaptación"
+    },
+    {
+     "desde": 3.0,
+     "etiqueta": "Equilibrado"
+    },
+    {
+     "desde": null,
+     "etiqueta": "Sensible / Adaptativo"
+    }
+   ],
+   "celda_excel": "'Resultados y Perfil'!C6"
+  },
+  {
+   "clave": "R",
+   "nombre_excel": "Realista (R)",
+   "items": [
+    41,
+    42,
+    53
+   ],
+   "interpretacion_excel": [
+    {
+     "desde": 4.0,
+     "etiqueta": "Muy Alto"
+    },
+    {
+     "desde": 3.0,
+     "etiqueta": "Moderado"
+    },
+    {
+     "desde": null,
+     "etiqueta": "Bajo"
+    }
+   ],
+   "celda_excel": "'Resultados y Perfil'!C10"
+  },
+  {
+   "clave": "I",
+   "nombre_excel": "Investigador (I)",
+   "items": [
+    43,
+    44,
+    54
+   ],
+   "interpretacion_excel": [
+    {
+     "desde": 4.0,
+     "etiqueta": "Muy Alto"
+    },
+    {
+     "desde": 3.0,
+     "etiqueta": "Moderado"
+    },
+    {
+     "desde": null,
+     "etiqueta": "Bajo"
+    }
+   ],
+   "celda_excel": "'Resultados y Perfil'!C11"
+  },
+  {
+   "clave": "A",
+   "nombre_excel": "Artístico (A)",
+   "items": [
+    45,
+    46,
+    55
+   ],
+   "interpretacion_excel": [
+    {
+     "desde": 4.0,
+     "etiqueta": "Muy Alto"
+    },
+    {
+     "desde": 3.0,
+     "etiqueta": "Moderado"
+    },
+    {
+     "desde": null,
+     "etiqueta": "Bajo"
+    }
+   ],
+   "celda_excel": "'Resultados y Perfil'!C12"
+  },
+  {
+   "clave": "S",
+   "nombre_excel": "Social (S)",
+   "items": [
+    47,
+    48,
+    56
+   ],
+   "interpretacion_excel": [
+    {
+     "desde": 4.0,
+     "etiqueta": "Muy Alto"
+    },
+    {
+     "desde": 3.0,
+     "etiqueta": "Moderado"
+    },
+    {
+     "desde": null,
+     "etiqueta": "Bajo"
+    }
+   ],
+   "celda_excel": "'Resultados y Perfil'!C13"
+  },
+  {
+   "clave": "E",
+   "nombre_excel": "Emprendedor (E)",
+   "items": [
+    49,
+    50,
+    57
+   ],
+   "interpretacion_excel": [
+    {
+     "desde": 4.0,
+     "etiqueta": "Muy Alto"
+    },
+    {
+     "desde": 3.0,
+     "etiqueta": "Moderado"
+    },
+    {
+     "desde": null,
+     "etiqueta": "Bajo"
+    }
+   ],
+   "celda_excel": "'Resultados y Perfil'!C14"
+  },
+  {
+   "clave": "C",
+   "nombre_excel": "Convencional (C)",
+   "items": [
+    51,
+    52,
+    58
+   ],
+   "interpretacion_excel": [
+    {
+     "desde": 4.0,
+     "etiqueta": "Muy Alto"
+    },
+    {
+     "desde": 3.0,
+     "etiqueta": "Moderado"
+    },
+    {
+     "desde": null,
+     "etiqueta": "Bajo"
+    }
+   ],
+   "celda_excel": "'Resultados y Perfil'!C15"
+  }
+ ],
+ "items_sin_calculo": [
+  59,
+  60
+ ],
+ "nota_items_sin_calculo": "En el Excel estos ítems no entran en ningún cálculo (sub-claves I-S y E-Autonomía). Pendiente de confirmar con Dulce.",
+ "matriz": {
+  "puntaje": "suma de peso × promedio de la dimensión (columna F, envuelto en IFERROR → 0)",
+  "afinidad": "puntaje / 5 (columna G)",
+  "desempate": "puntaje + (100 - fila_excel) × 0.00001 (columna H): a igual puntaje gana el área que está más arriba; fila_excel = orden + 4",
+  "top": 3
+ }
+}
