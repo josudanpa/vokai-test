@@ -248,7 +248,7 @@ def interpretar_reglas(texto: str) -> dict:
 class Motor:
     def __init__(self, preguntas: list[dict], almacen: Almacen, instrumento: dict, nombre_agente: str,
                  mensaje_final: str, respuesta_directa: bool = True, parametros: "RES.Parametros | None" = None,
-                 formulario_url: str = "", formulario_campo: str = ""):
+                 evaluacion: Optional[dict] = None):
         self.preguntas = preguntas
         self.por_id = {p["id"]: p for p in preguntas}
         self.almacen = almacen
@@ -257,8 +257,7 @@ class Motor:
         self.mensaje_final = mensaje_final
         self.respuesta_directa = respuesta_directa
         self.parametros = parametros
-        self.formulario_url = (formulario_url or "").strip()
-        self.formulario_campo = (formulario_campo or "").strip()
+        self.evaluacion = evaluacion  # parametros/evaluacion.json (preguntas del Form del cliente)
 
     # ---- utilidades ----
     @property
@@ -358,20 +357,50 @@ class Motor:
         self.almacen.guardar_resultado(s, self.resultado(s))
         return [self._msg(s, "agente", self.mensaje_final.replace("{codigo}", s["codigo"]))]
 
-    def url_formulario(self, codigo: str) -> Optional[str]:
-        """Liga al Google Form de evaluación, prellenada con el código si se configuró el campo (entry.<ID>)."""
-        if not self.formulario_url:
+    # ---- evaluación del cliente, antes de descargar el PDF (10-dic) ----
+    def preguntas_evaluacion(self, s: dict) -> Optional[dict]:
+        """Las preguntas para ESTE alumno: en la 4, una fila por cada área de su Top 3, con su nombre."""
+        if not self.evaluacion or not s.get("resultado"):
             return None
-        if not self.formulario_campo:
-            return self.formulario_url
-        from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
-        campo = self.formulario_campo if self.formulario_campo.startswith("entry.") else f"entry.{self.formulario_campo}"
-        u = urlsplit(self.formulario_url)
-        q = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if k not in ("usp", campo)]
-        q += [("usp", "pp_url"), (campo, codigo)]
-        return urlunsplit((u.scheme, u.netloc, u.path, urlencode(q), u.fragment))
+        top = s["resultado"]["calculo"]["top3"]
+        preguntas = []
+        for q in self.evaluacion["preguntas"]:
+            q = {k: v for k, v in q.items() if k != "nota"}
+            if q["tipo"] == "areas_si_no":
+                q["filas"] = [{"lugar": t["lugar"], "clave": t["clave"], "area": t["area"]} for t in top]
+            preguntas.append(q)
+        return {"version": self.evaluacion["version"], "titulo": self.evaluacion["titulo"],
+                "intro": self.evaluacion["intro"], "preguntas": preguntas}
 
-    # ---- resultado (fase 2) ----
+    def guardar_evaluacion(self, s: dict, datos: dict) -> dict:
+        """Valida y guarda la evaluación (una sola vez, con el test completo). Lanza ValueError si algo no cuadra."""
+        if s.get("estado") != "completo":
+            raise ValueError("primero hay que terminar el test")
+        if s.get("evaluacion"):
+            raise ValueError("ya_enviada")
+        defin = self.preguntas_evaluacion(s)
+        if not defin:
+            raise ValueError("no hay evaluación configurada")
+        ev = {"version": defin["version"], "enviada_en": ahora()}
+        for q in defin["preguntas"]:
+            v = datos.get(q["id"])
+            if q["tipo"] == "opcion":
+                if v not in q["opciones"]:
+                    raise ValueError(f"falta o no es válida la respuesta de la pregunta {q['id'][1:]}")
+                ev[q["id"]] = v
+            elif q["tipo"] == "areas_si_no":
+                if not isinstance(v, list) or len(v) != len(q["filas"]) or any(x not in q["opciones"] for x in v):
+                    raise ValueError(f"contesta Sí o No en cada área de la pregunta {q['id'][1:]}")
+                ev[q["id"]] = [{**f, "respuesta": x} for f, x in zip(q["filas"], v)]
+            else:
+                texto = (v or "").strip()
+                if len(texto) > q.get("max", 1000):
+                    raise ValueError(f"la respuesta de la pregunta {q['id'][1:]} es demasiado larga")
+                ev[q["id"]] = texto
+        s["evaluacion"] = ev
+        self.almacen.guardar_resultado(s, self.resultado(s))
+        return ev
+
     def valores(self, s: dict) -> dict:
         return {int(k): r["valor"] for k, r in s["respuestas"].items()}
 
@@ -393,7 +422,8 @@ class Motor:
         v = RES.vista_alumno(r["calculo"], self.valores(s), self.parametros, s["alumno"].get("nombre"))
         if r.get("mensaje_ia"):
             v["mensaje"] = r["mensaje_ia"]
-        v["formulario_url"] = self.url_formulario(s["codigo"])
+        v["evaluacion_enviada"] = bool(s.get("evaluacion"))
+        v["evaluacion"] = None if s.get("evaluacion") else self.preguntas_evaluacion(s)
         return v
 
     def contexto_resultado_ia(self, s: dict) -> str:
@@ -700,4 +730,6 @@ class Motor:
             "uso_ia": s.get("uso_ia"),
             # v2 (fase 2): lo mismo de v1 + el resultado calculado igual que el Excel (null si no está completo)
             "resultado": self.asegurar_resultado(s),
+            # 10-dic: evaluación del cliente (null si no la ha contestado); compatible con v2
+            "evaluacion": s.get("evaluacion"),
         }

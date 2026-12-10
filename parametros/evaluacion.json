@@ -1,0 +1,62 @@
+{
+ "version": "form-2026-12-09",
+ "fuente": "Google Form 'Evaluación del Instrumento Vocacional' del cliente (HTML guardado el 9-dic en fuentes-vocai/originales/)",
+ "titulo": "Antes de descargar tu PDF…",
+ "intro": "Queremos conocer tu experiencia al responder el Cuestionario de Orientación Vocacional. Tus respuestas nos ayudarán a identificar áreas de mejora para que las preguntas sean más claras, útiles y adecuadas para otros estudiantes. ¡Gracias por tu participación!",
+ "preguntas": [
+  {
+   "id": "p1",
+   "texto": "¿Qué tan fáciles fueron de entender las preguntas?",
+   "tipo": "opcion",
+   "opciones": [
+    "Muy fáciles",
+    "Fáciles",
+    "Algunas fueron confusas",
+    "Muchas fueron confusas"
+   ],
+   "obligatoria": true
+  },
+  {
+   "id": "p2",
+   "texto": "¿Sentiste que las preguntas te permitieron expresar lo que te gusta y lo que se te facilita?",
+   "tipo": "opcion",
+   "opciones": [
+    "Sí, mucho",
+    "Sí, en parte",
+    "Muy poco",
+    "No"
+   ],
+   "obligatoria": true
+  },
+  {
+   "id": "p3",
+   "texto": "¿Cómo te pareció la duración del cuestionario?",
+   "tipo": "opcion",
+   "opciones": [
+    "Muy corto",
+    "Adecuado",
+    "Algo largo",
+    "Demasiado largo"
+   ],
+   "obligatoria": true
+  },
+  {
+   "id": "p4",
+   "texto": "¿Consideras que las carreras sugeridas en los resultados del cuestionario vocacional coinciden con tus intereses, preferencias e inclinaciones profesionales?",
+   "tipo": "areas_si_no",
+   "opciones": [
+    "Sí",
+    "No"
+   ],
+   "obligatoria": true,
+   "nota": "En el Form son 4 filas ('Primera… Cuarta carrera sugerida'); en VOKai son las 3 áreas del Top 3 del alumno, con su nombre (acordado con el cliente el 10-dic)."
+  },
+  {
+   "id": "p5",
+   "texto": "¿Qué pregunta cambiarías o qué tema agregarías para que este cuestionario te ayude más a elegir carrera?",
+   "tipo": "texto",
+   "max": 1000,
+   "obligatoria": false
+  }
+ ]
+}

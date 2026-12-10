@@ -132,7 +132,7 @@
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   }
 
-  /* ---- 9-dic: regresar a la anterior, revisión antes de enviar, avisos de conexión, formulario ---- */
+  /* ---- 9-dic: regresar a la anterior, revisión antes de enviar, avisos de conexión ---- */
   .btn-regresar { display: inline-flex; align-items: center; gap: 4px; margin-top: 12px; padding: 8px 14px; border-radius: 99px;
     border: 1.5px solid var(--border); background: var(--panel); color: var(--brand); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
   .btn-regresar:disabled { opacity: .5; }
@@ -166,9 +166,40 @@
     font: inherit; font-size: 16.5px; font-weight: 800; cursor: pointer; }
   #btnEnviar:disabled { opacity: .6; }
   .barra-enviar small { display: block; color: var(--muted); font-size: 12px; margin-top: 5px; }
-  .formulario { margin: 14px 0; }
-  .btn-form { display: block; text-align: center; padding: 14px; border-radius: 14px; background: var(--brand-2); color: #062a24; font-weight: 800; text-decoration: none; }
-  .formulario p { font-size: 12.5px; color: var(--muted); text-align: center; margin: 6px 0 0; }
+  /* ---- 10-dic: evaluación antes del PDF ---- */
+  .evaluacion { border: 1.5px solid var(--brand); border-radius: 16px; padding: 14px 14px 16px; margin: 16px 0 14px; background: rgba(108,76,241,.04); }
+  .evaluacion h3 { margin: 0 0 4px !important; }
+  .ev-preg { padding: 12px 0; border-top: 1px dashed var(--border); }
+  .ev-preg:first-of-type { border-top: 0; }
+  .ev-txt { margin: 0 0 9px; font-size: 15px; line-height: 1.4; }
+  .ev-txt b { color: var(--brand); }
+  .ev-txt .opc { color: var(--muted); font-size: 12.5px; font-weight: 400; }
+  .ev-ops { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ev-op, .ev-sn { min-height: 46px; padding: 8px 10px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--panel);
+    color: var(--text); font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; line-height: 1.2; }
+  .ev-op[aria-pressed="true"], .ev-sn[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .ev-fila { display: flex; align-items: center; gap: 10px; padding: 7px 0; }
+  .ev-fila span { flex: 1; font-size: 14.5px; line-height: 1.3; }
+  .ev-fila span b { color: var(--brand); }
+  .ev-sino { display: flex; gap: 6px; flex: none; }
+  .ev-sn { width: 64px; }
+  #evP5 { width: 100%; min-height: 84px; border: 1.5px solid var(--border); border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 15px; background: var(--panel); color: var(--text); resize: vertical; }
+  .ev-cuenta { display: block; text-align: right; color: var(--muted); font-size: 11.5px; margin-top: 3px; }
+  #evEnviar { width: 100%; height: 52px; margin-top: 12px; border: 0; border-radius: 14px; background: var(--brand-2); color: #062a24; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
+  #evEnviar:disabled { opacity: .5; cursor: default; }
+  .ev-falta { color: var(--muted); font-size: 12.5px; text-align: center; margin: 6px 0 0; }
+  .ev-err { color: var(--danger); font-size: 13.5px; text-align: center; margin: 6px 0 0; }
+  .ev-gracias { text-align: center; font-size: 15.5px; padding: 6px 0; }
+  .pdf-nota { text-align: center; color: var(--muted); font-size: 13px; margin: 4px 0 6px; }
+  .btn-pdf:disabled { opacity: .45; cursor: default; }
+  .btn-pdf.resaltado { box-shadow: 0 0 0 4px rgba(25,195,166,.45); animation: latido 1.2s ease-in-out 2; }
+  @keyframes latido { 50% { transform: scale(1.02); } }
+  .solo-impresion { display: none; }
+  @media print {
+    /* sin evaluación, lo impreso no lleva el resultado (aunque se use el menú del navegador) */
+    body.sin-evaluacion .resultado, body.sin-evaluacion .revision { display: none !important; }
+    body.sin-evaluacion .solo-impresion { display: block !important; font-size: 18px; padding: 40px 10px; text-align: center; }
+  }
 </style>
 </head>
 <body>
@@ -203,6 +234,8 @@
     </div>
   </div>
 </main>
+
+<div class="solo-impresion" id="avisoImpresion">Para descargar tu resultado, primero contesta la breve evaluación en VOKai 🙂</div>
 
 <div class="barra-enviar no-print" id="barraEnviar">
   <button id="btnEnviar" type="button">Enviar y ver mi resultado</button>
@@ -322,6 +355,7 @@
     document.body.classList.toggle("revisando", e.estado === "revision");
     if (e.estado === "revision" && e.revision) mostrarRevision(e.revision); else quitarRevision();
     if (e.estado === "completo") { document.body.classList.add("fin"); try { localStorage.removeItem(STORE); } catch (_) {} }
+    document.body.classList.toggle("sin-evaluacion", !!(e.resultado && e.resultado.evaluacion && !e.resultado.evaluacion_enviada));
     if (e.resultado) mostrarResultado(e.resultado, e.codigo);
     ponerBotonRegresar();
   }
@@ -422,6 +456,7 @@
     const sec = document.createElement("section");
     sec.className = "resultado"; sec.id = "resultado";
     const intereses = [...r.riasec].sort((a, b) => b.promedio - a.promedio);
+    const pide = !!(r.evaluacion && !r.evaluacion_enviada);  // evaluación pendiente: PDF bloqueado
     sec.innerHTML = `
       <div class="res-cab"><div class="ico" aria-hidden="true">🧭</div>
         <h2>Tu resultado VOKai<small>Código ${esc(codigo)}</small></h2></div>
@@ -450,16 +485,88 @@
       ${r.fortalezas.length ? `<h3>${esc(r.fortalezas_titulo)}</h3><p class="sub">${esc(r.fortalezas_intro)}</p>
         <ul class="fortalezas">${r.fortalezas.map(f => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
       <div class="aviso-res">ℹ️ ${esc(r.aviso)}</div>
-      ${r.formulario_url ? `<div class="formulario no-print"><a class="btn-form" id="btnFormulario" href="${esc(r.formulario_url)}" target="_blank" rel="noopener">📝 Cuéntanos qué te pareció el test</a>
-        <p>Es un cuestionario corto. Tu opinión nos ayuda a mejorar VOKai.</p></div>` : ""}
-      <button class="btn-pdf no-print" type="button" id="guardarPdf">⬇️ Guardar mi resultado (PDF)</button>
+      ${pide ? htmlEvaluacion(r.evaluacion) : ""}
+      ${pide ? `<p class="pdf-nota no-print" id="pdfNota">Contesta estas preguntas para descargar tu PDF.</p>` : ""}
+      <button class="btn-pdf no-print" type="button" id="guardarPdf"${pide ? " disabled" : ""}>⬇️ Guardar mi resultado (PDF)</button>
       <p class="codigo-final no-print">Con tu código <strong>${esc(codigo)}</strong> puedes volver a ver este resultado en esta página.</p>`;
     logEl.appendChild(sec);
-    sec.querySelector("#guardarPdf").addEventListener("click", () => {
-      const t = document.title; document.title = `Resultado VOKai ${codigo}`;
-      window.print(); setTimeout(() => { document.title = t; }, 1000);
-    });
+    sec.querySelector("#guardarPdf").addEventListener("click", () => imprimir(codigo));
+    if (pide) prepararEvaluacion(sec, r.evaluacion, codigo);
     setTimeout(() => sec.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+  }
+
+  function imprimir(codigo) {
+    if (document.body.classList.contains("sin-evaluacion")) return;
+    const t = document.title; document.title = `Resultado VOKai ${codigo}`;
+    window.print(); setTimeout(() => { document.title = t; }, 1000);
+  }
+
+  // ---- Evaluación del cliente (10-dic): obligatoria para descargar el PDF ----
+  function htmlEvaluacion(ev) {
+    const n = i => `<b>${i + 1}.</b> `;
+    return `<div class="evaluacion no-print" id="evaluacion">
+      <h3>${esc(ev.titulo)}</h3>
+      <p class="sub">${esc(ev.intro)}</p>
+      ${ev.preguntas.map((q, i) => `<div class="ev-preg" data-id="${q.id}" data-tipo="${q.tipo}">
+        <p class="ev-txt">${n(i)}${esc(q.texto)}${q.obligatoria ? "" : ' <span class="opc">(opcional)</span>'}</p>
+        ${q.tipo === "opcion" ? `<div class="ev-ops" role="group">${q.opciones.map(o => `<button type="button" class="ev-op" aria-pressed="false" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div>`
+        : q.tipo === "areas_si_no" ? q.filas.map((f, k) => `<div class="ev-fila" data-k="${k}"><span><b>${f.lugar}.</b> ${esc(f.area)}</span>
+            <div class="ev-sino" role="group" aria-label="${esc(f.area)}">${q.opciones.map(o => `<button type="button" class="ev-sn" aria-pressed="false" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div></div>`).join("")
+        : `<textarea id="evP5" maxlength="${q.max || 1000}" placeholder="Escribe aquí (opcional)"></textarea><small class="ev-cuenta" id="evCuenta">0 / ${q.max || 1000}</small>`}
+      </div>`).join("")}
+      <button type="button" id="evEnviar" disabled>Enviar mi evaluación</button>
+      <p class="ev-falta" id="evFalta">Contesta las preguntas 1 a 4 para enviar.</p>
+      <p class="ev-err" id="evErr"></p>
+    </div>`;
+  }
+  function prepararEvaluacion(sec, ev, codigo) {
+    const caja = sec.querySelector("#evaluacion");
+    const elegidos = {};  // p1..p3: texto; p4: {k: "Sí"|"No"}
+    const p4 = ev.preguntas.find(q => q.tipo === "areas_si_no");
+    const completo = () => ev.preguntas.every(q => !q.obligatoria
+      || (q.tipo === "opcion" && elegidos[q.id])
+      || (q.tipo === "areas_si_no" && q.filas.every((_, k) => (elegidos[q.id] || {})[k])));
+    const revisar = () => { const ok = completo(); caja.querySelector("#evEnviar").disabled = !ok; caja.querySelector("#evFalta").hidden = ok; };
+    caja.querySelectorAll(".ev-op").forEach(b => b.addEventListener("click", () => {
+      const preg = b.closest(".ev-preg");
+      preg.querySelectorAll(".ev-op").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      elegidos[preg.dataset.id] = b.dataset.v; revisar();
+    }));
+    caja.querySelectorAll(".ev-sn").forEach(b => b.addEventListener("click", () => {
+      const fila = b.closest(".ev-fila"), id = b.closest(".ev-preg").dataset.id;
+      fila.querySelectorAll(".ev-sn").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      (elegidos[id] = elegidos[id] || {})[fila.dataset.k] = b.dataset.v; revisar();
+    }));
+    const txt = caja.querySelector("#evP5");
+    if (txt) txt.addEventListener("input", () => { caja.querySelector("#evCuenta").textContent = `${txt.value.length} / ${txt.maxLength}`; });
+    caja.querySelector("#evEnviar").addEventListener("click", async () => {
+      if (!completo() || busy) return;
+      const btn = caja.querySelector("#evEnviar"), err = caja.querySelector("#evErr");
+      btn.disabled = true; btn.textContent = "Enviando…"; err.textContent = "";
+      const cuerpo = { sesion_id: sesion.sesion_id };
+      ev.preguntas.forEach(q => {
+        if (q.tipo === "opcion") cuerpo[q.id] = elegidos[q.id];
+        else if (q.tipo === "areas_si_no") cuerpo[q.id] = q.filas.map((_, k) => elegidos[q.id][k]);
+        else cuerpo[q.id] = (txt && txt.value.trim()) || "";
+      });
+      const r = await pedir("/api/evaluacion", cuerpo);
+      if (r.ok || (r.tipo === "conflicto" && r.data && r.data.detail && r.data.detail.codigo === "ya_enviada")) {
+        evaluacionLista(codigo, true);
+        return;
+      }
+      btn.disabled = false; btn.textContent = "Enviar mi evaluación";
+      err.textContent = r.tipo === "red" ? "Se cortó la conexión. Vuelve a tocar «Enviar mi evaluación»." : (detalle(r) || "No se pudo enviar. Intenta de nuevo.");
+    });
+  }
+  function evaluacionLista(codigo, abrirPdf) {
+    const caja = $("evaluacion");
+    if (caja) caja.innerHTML = '<div class="ev-gracias">¡Gracias por tu evaluación! 🙌 Ya puedes descargar tu PDF.</div>';
+    const nota = $("pdfNota"); if (nota) nota.remove();
+    document.body.classList.remove("sin-evaluacion");
+    if (sesion && sesion.resultado) sesion.resultado.evaluacion_enviada = true;
+    const b = $("guardarPdf");
+    if (b) { b.disabled = false; b.classList.add("resaltado"); b.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    if (abrirPdf) setTimeout(() => imprimir(codigo), 600);  // una vez; si el celular no lo abre, el botón queda listo
   }
 
   function bloquear(on) {

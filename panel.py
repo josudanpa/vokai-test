@@ -129,6 +129,7 @@ class Panel:
             "aclaraciones": sum((s.get("aclaraciones") or {}).values()),
             "version": version,
             "version_huella": res.get("version_parametros") if res else None,
+            "evaluacion": s.get("evaluacion"),
             "dominante": res["riasec_dominante"] if res else None,
             "holland": res["codigo_holland"] if res else None,
             "promedios": {k: res["dimensiones"][k]["promedio"] for k in CLAVES} if res else None,
@@ -237,6 +238,7 @@ class Panel:
             items = self.motor.parametros.dimensiones[k]["items"]
             a = alfa_cronbach([[f["valores"][i] for i in items] for f in term])
             alfa[f"{NOMBRE_DIM[k]} ({len(items)} ítems)"] = round(a, 3) if a is not None else None
+        conjunto_eval = self._conjunto_evaluacion(term)
         versiones = {}
         for f in term:
             versiones[f["version"]] = versiones.get(f["version"], 0) + 1
@@ -252,6 +254,7 @@ class Panel:
             "por_item": por_item,
             "alfa": alfa,
             "versiones": versiones,
+            "evaluacion": conjunto_eval,
         }
         tabla = [f for f in filas if not q or _norm(q) in _norm(f["nombre"]) or _norm(q) in _norm(f["codigo"])]
         alumnos = [{
@@ -266,6 +269,42 @@ class Panel:
         return {"resumen": resumen, "conjunto": conjunto, "alumnos": alumnos,
                 "versiones_disponibles": sorted(set(self.versiones.values())),
                 "generado": datetime.now(M.MX).isoformat(timespec="seconds")}
+
+    def _conjunto_evaluacion(self, term: list) -> Optional[dict]:
+        """Conteos por respuesta (1-3), % de "Sí" por lugar del Top 3 (4) y comentarios (5)."""
+        defin = self.motor.evaluacion
+        if not defin:
+            return None
+        con = [f for f in term if f.get("evaluacion")]
+        out = {"contestadas": len(con), "terminados": len(term), "preguntas": [], "comentarios": []}
+        for q in defin["preguntas"]:
+            if q["tipo"] == "opcion":
+                cuenta = {o: 0 for o in q["opciones"]}
+                for f in con:
+                    v = f["evaluacion"].get(q["id"])
+                    if v in cuenta:
+                        cuenta[v] += 1
+                out["preguntas"].append({"id": q["id"], "texto": q["texto"], "tipo": q["tipo"],
+                                         "conteos": [{"opcion": o, "n": n} for o, n in cuenta.items()]})
+            elif q["tipo"] == "areas_si_no":
+                lugares = []
+                for lugar in (1, 2, 3):
+                    si = no = 0
+                    for f in con:
+                        fila = next((x for x in f["evaluacion"].get(q["id"]) or [] if x.get("lugar") == lugar), None)
+                        if fila and fila.get("respuesta") == "Sí":
+                            si += 1
+                        elif fila:
+                            no += 1
+                    lugares.append({"lugar": lugar, "si": si, "no": no,
+                                    "pct_si": round(100 * si / (si + no), 1) if (si + no) else None})
+                out["preguntas"].append({"id": q["id"], "texto": q["texto"], "tipo": q["tipo"], "lugares": lugares})
+            else:
+                out["comentarios"] = sorted(
+                    ({"codigo": f["codigo"], "nombre": f["nombre"], "fecha": f["evaluacion"].get("enviada_en"),
+                      "texto": f["evaluacion"].get(q["id"])} for f in con if f["evaluacion"].get(q["id"])),
+                    key=lambda c: c["fecha"] or "", reverse=True)
+        return out
 
     # ---- detalle de un alumno ----
     def detalle(self, codigo: str) -> Optional[dict]:
@@ -309,6 +348,8 @@ class Panel:
                                 "puntaje": RES.texto_2dec(m["puntaje"])} for m in calc["matriz"]),
                               key=lambda x: x["ranking"]) if calc else None,
             "mensaje_ia": (r or {}).get("mensaje_ia"),
+            "evaluacion": s.get("evaluacion"),
+            "evaluacion_preguntas": self.motor.evaluacion["preguntas"] if self.motor.evaluacion else None,
             "uso_ia": s.get("uso_ia"),
         }
 
@@ -329,7 +370,9 @@ class Panel:
                + [f"prom_{k}" for k in CLAVES] + [f"nivel_{k}" for k in CLAVES]
                + ["riasec_dominante", "codigo_holland"]
                + [f"top{n}_{c}" for n in (1, 2, 3) for c in ("clave", "area", "afinidad")]
-               + ["version_parametros", "alertas", "version_nombre", "es_prueba"])
+               + ["version_parametros", "alertas", "version_nombre", "es_prueba"]
+               + ["eval_fecha", "eval_p1", "eval_p2", "eval_p3"]
+               + [f"eval_p4_lugar{n}_{c}" for n in (1, 2, 3) for c in ("area", "respuesta")] + ["eval_p5"])
         buf = io.StringIO()
         w = csv.writer(buf)
         w.writerow(cab)
@@ -346,6 +389,12 @@ class Panel:
             else:
                 fila += [""] * (len(CLAVES) * 2 + 2 + 9 + 1)
             fila += [f["alertas"], f["version"] or "", "sí" if f["es_prueba"] else "no"]
+            ev = f.get("evaluacion") or {}
+            fila += [ev.get("enviada_en", ""), ev.get("p1", ""), ev.get("p2", ""), ev.get("p3", "")]
+            p4 = {x.get("lugar"): x for x in ev.get("p4") or []}
+            for n in (1, 2, 3):
+                fila += [(p4.get(n) or {}).get("area", ""), (p4.get(n) or {}).get("respuesta", "")]
+            fila += [ev.get("p5", "")]
             w.writerow(fila)
         return "\ufeff" + buf.getvalue()
 
@@ -353,6 +402,33 @@ class Panel:
         """Resúmenes (de la memoria) de esos códigos, en ese orden."""
         por_codigo = {f["codigo"]: f for f in self.resumenes()}
         return [por_codigo[c] for c in codigos if c in por_codigo]
+
+    def _hoja_evaluacion(self, wb, s: dict) -> None:
+        """Hoja nueva al final del libro con la evaluación del alumno (las hojas del cliente no se tocan)."""
+        from openpyxl.styles import Alignment, Font
+        ws = wb.create_sheet("Evaluación VOKai")
+        ws.column_dimensions["A"].width = 70
+        ws.column_dimensions["B"].width = 40
+        ws["A1"] = f"Evaluación del instrumento · {s['codigo']} · {(s.get('alumno') or {}).get('nombre') or ''}"
+        ws["A1"].font = Font(bold=True, size=12)
+        ev = s.get("evaluacion")
+        if not ev or not self.motor.evaluacion:
+            ws["A3"] = "El alumno todavía no contesta la evaluación."
+            return
+        ws["A2"] = f"Enviada: {ev.get('enviada_en', '')}"
+        fila = 4
+        for n, q in enumerate(self.motor.evaluacion["preguntas"], 1):
+            ws.cell(fila, 1, f"{n}. {q['texto']}").font = Font(bold=True)
+            ws.cell(fila, 1).alignment = Alignment(wrap_text=True, vertical="top")
+            if q["tipo"] == "areas_si_no":
+                for x in ev.get(q["id"]) or []:
+                    fila += 1
+                    ws.cell(fila, 1, f"   {x.get('lugar')}. {x.get('area')}")
+                    ws.cell(fila, 2, x.get("respuesta"))
+            else:
+                ws.cell(fila, 2, ev.get(q["id"]) or "")
+                ws.cell(fila, 2).alignment = Alignment(wrap_text=True, vertical="top")
+            fila += 2
 
     def excel(self, codigo: str) -> Optional[bytes]:
         """Copia del Excel del cliente con las respuestas del alumno en Cuestionario!E5:E64."""
@@ -372,5 +448,6 @@ class Panel:
                     raise ValueError("la plantilla de Excel cambió de formato")
                 x = s["respuestas"].get(str(i))
                 ws.cell(i + 4, 5).value = x["valor"] if x else None
+            self._hoja_evaluacion(wb, s)
             wb.save(destino)
             return destino.read_bytes()

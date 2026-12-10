@@ -162,6 +162,14 @@
       </div>
     </section>
 
+    <section class="caja" id="secEval">
+      <h2>Evaluación de los alumnos</h2>
+      <p class="sub" id="subEval"></p>
+      <div class="rejilla" id="gEval"></div>
+      <h3 style="font-size:14.5px;margin:16px 0 6px">¿Qué pregunta cambiarías o qué tema agregarías? (comentarios)</h3>
+      <div id="gComentarios"></div>
+    </section>
+
     <section class="caja">
       <h2>Promedios por dimensión</h2>
       <p class="sub">Promedio de 1 a 5 de los alumnos que terminaron, y cuántos caen en cada etiqueta del Excel del cliente (uso interno; al alumno no se le muestran las de cognitivo y personalidad).</p>
@@ -287,6 +295,7 @@
         <div class="chips">${Object.entries(d.etiquetas).sort((a, b) => b[1] - a[1]).map(([e, n]) => `<span class="chip">${esc(e)}: <b>${n}</b></span>`).join("")}</div></div>
       </div>`).join("") : `<div class="vacio">Sin alumnos que hayan terminado con estos filtros.</div>`;
     pintarItems();
+    pintarEvaluacion(c.evaluacion);
     $("gAlfa").innerHTML = Object.entries(c.alfa).map(([b, a]) => `<div><span class="sub" style="margin:0">${esc(b)}</span><b>${a == null ? "—" : a.toFixed(3)}</b><span class="sub" style="margin:0">${a == null ? "faltan datos" : a >= 0.8 ? "buena" : a >= 0.7 ? "aceptable" : "baja: revisar"}</span></div>`).join("");
     const al = datos.alumnos;
     $("subTabla").textContent = `${al.length} alumno(s). Toca uno para ver su detalle.`;
@@ -301,6 +310,16 @@
         <td class="c-ver${a.version ? "" : " vacia"}">${esc(a.version || "—")}</td>
       </tr>`).join("") : `<tr><td colspan="7" class="vacio">No hay alumnos con estos filtros.</td></tr>`;
     document.querySelectorAll("tr.fila").forEach(tr => tr.addEventListener("click", () => abrir(tr.dataset.c)));
+  }
+  function pintarEvaluacion(ev) {
+    if (!ev) { $("secEval").classList.add("oculto"); return; }
+    $("subEval").textContent = `${ev.contestadas} de ${ev.terminados} alumno(s) que terminaron contestaron la evaluación (se pide para descargar el PDF).`;
+    $("gEval").innerHTML = ev.preguntas.map((q, i) => `<div><h3>${i + 1}. ${esc(q.texto)}</h3>${q.tipo === "opcion"
+      ? barras(q.conteos, ev.contestadas, x => x.opcion, x => x.n, null, true)
+      : q.lugares.map(l => `<div class="barra apilada"><span class="et">${["1er", "2º", "3er"][l.lugar - 1]} lugar del Top 3 · Sí: ${l.si}, No: ${l.no}</span><span class="tr"><i style="width:${l.pct_si || 0}%"></i></span><span class="v">${l.pct_si == null ? "—" : l.pct_si + "% Sí"}</span></div>`).join("")}</div>`).join("");
+    $("gComentarios").innerHTML = ev.comentarios.length ? ev.comentarios.map(c =>
+      `<div class="area" style="background:#fff"><small>${fecha(c.fecha)} · ${esc(c.nombre)} · ${esc(c.codigo)}</small><div>${esc(c.texto)}</div></div>`).join("")
+      : `<div class="vacio">Todavía no hay comentarios.</div>`;
   }
   function pintarItems() {
     if (!datos) return;
@@ -346,6 +365,13 @@
           <table><thead><tr><th>#</th><th>Área</th><th>Clave</th><th>Afinidad</th><th>Puntaje</th></tr></thead><tbody>
           ${d.ranking.map(x => `<tr><td>${x.ranking}</td><td>${esc(x.area)}</td><td>${x.clave}</td><td>${x.afinidad}</td><td>${x.puntaje}/5</td></tr>`).join("")}</tbody></table>
         </section>` : `<section class="caja"><p class="sub" style="margin:0">Todavía no termina: el resultado aparece cuando conteste las 60.</p></section>`}
+        <section class="caja"><h2>Evaluación del instrumento</h2>
+          ${d.evaluacion && d.evaluacion_preguntas ? `<p class="sub">Enviada el ${fecha(d.evaluacion.enviada_en)}</p><table><tbody>
+            ${d.evaluacion_preguntas.map((q, i) => q.tipo === "areas_si_no"
+              ? (d.evaluacion[q.id] || []).map((x, k) => `<tr><td>${k === 0 ? `${i + 1}. ${esc(q.texto)}` : ""}</td><td>${x.lugar}. ${esc(x.area)}: <b>${esc(x.respuesta)}</b></td></tr>`).join("")
+              : `<tr><td>${i + 1}. ${esc(q.texto)}</td><td><b>${esc(d.evaluacion[q.id] || "—")}</b></td></tr>`).join("")}
+          </tbody></table>` : `<p class="sub" style="margin:0">${d.estado === "terminado" ? "Todavía no la contesta (se le pide para descargar su PDF)." : "Se pide al terminar el test."}</p>`}
+        </section>
         <section class="caja"><h2>Sus 60 respuestas</h2><p class="sub">Cuando no usó los botones, se muestra lo que escribió.</p>
           <div class="tabla-cont"><table class="resp"><thead><tr><th>#</th><th>Afirmación</th><th>Valor</th><th>Cómo contestó</th></tr></thead><tbody>
           ${d.respuestas.map(x => `<tr><td>${x.id}</td><td>${esc(x.texto)}</td><td>${x.valor ?? "—"}</td><td>${x.valor == null ? '<span class="como">sin contestar</span>' : `<span class="como">${({ boton: "botón", directo: "número", ia: "con sus palabras (IA)", reglas: "con sus palabras", confirmacion: "confirmó la propuesta", revision: "cambió en la revisión final" })[x.como] || esc(x.como)}${x.aclaraciones ? ` · pidió explicación ${x.aclaraciones}×` : ""}${x.correcciones ? ` · corrigió${x.valor_anterior ? ` (antes ${x.valor_anterior})` : ""}` : ""}</span>${x.texto_literal && !["directo", "revision", "boton"].includes(x.como) ? `<div class="literal">“${esc(x.texto_literal)}”</div>` : ""}`}</td></tr>`).join("")}

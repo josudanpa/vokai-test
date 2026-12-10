@@ -41,7 +41,16 @@ Hecho con el mismo patrón que el asistente de soporte de Kommo (Luna) de Manu: 
 - **Gemini con límite de espera** (`GEMINI_TIMEOUT`, 18 s): después sigue con reglas; en el resultado, texto fijo.
 - **Errores internos:** respuesta 500 con mensaje claro; la sesión queda como estaba guardada.
 - **Registro técnico** en `DATA_DIR/logs/vokai.log` (1 MB × 5, hora de México): errores con traceback, tiempos de Gemini, timeouts, eventos, con el código de sesión y sin el texto del alumno. Se descarga en el panel ("Registro técnico", `GET /api/panel/registro`).
-- **Botón del formulario de evaluación** al final del resultado (no sale en el PDF): `FORMULARIO_URL` y, opcional, `FORMULARIO_CAMPO_CODIGO` (`entry.<ID>` del campo "Código VOKai") para prellenar el código.
+
+## Evaluación del cliente antes del PDF (10-dic)
+
+- Las preguntas del Google Form "Evaluación del Instrumento Vocacional" (textos y opciones exactos) están en `parametros/evaluacion.json`; se editan sin tocar código. La 4 ("¿…las carreras sugeridas coinciden…?") se contesta Sí/No por cada una de las 3 áreas del Top 3 del alumno, con su nombre.
+- Al enviar el test el alumno ve su resultado completo y, debajo, la evaluación. **El PDF se desbloquea al enviarla**: el botón queda desactivado y, si el alumno imprime desde el menú del navegador, la hoja sale solo con un aviso (sin resultado). Al enviarla se activa el botón, se resalta y se intenta abrir la descarga una vez.
+- Obligatorias: 1, 2, 3 y las 3 filas de la 4. La 5 (texto) es opcional, hasta 1,000 caracteres. Se envía una sola vez (`POST /api/evaluacion`; la segunda vez responde 409 `ya_enviada`).
+- Se guarda en la sesión y en el resultado (`evaluacion`: versión, `enviada_en`, p1-p3, p4 con lugar/clave/área/respuesta, p5). El registro técnico solo anota el evento, nunca el texto de la 5.
+- Tests terminados antes de este cambio: al volver con su código ven su resultado y la evaluación pendiente.
+- Panel: sección "Evaluación de los alumnos" (conteos por respuesta, % de Sí por lugar del Top 3 y comentarios), la evaluación en el detalle de cada alumno, columnas `eval_*` en el CSV y hoja "Evaluación VOKai" en el Excel por alumno (sin tocar las hojas del cliente).
+- El botón al Google Form del 9-dic se quitó; `FORMULARIO_URL` y `FORMULARIO_CAMPO_CODIGO` ya no se usan.
 
 ## Panel de resultados (`/panel`)
 
@@ -92,3 +101,4 @@ Cada carpeta de salida queda con `conversacion.md` y `respuestas.json`.
 | `ADMIN_KEY` | vacío | Sin ella, `/api/admin/...` está apagado. |
 | `MENSAJE_FINAL` | texto de cierre | `{codigo}` se reemplaza. |
 | `ALLOWED_ORIGINS` | vacío | Si se llama la API desde otro dominio. |
+| `GEMINI_TIMEOUT` | `18` | Segundos máximos esperando a Gemini; después sigue con reglas / texto fijo. |

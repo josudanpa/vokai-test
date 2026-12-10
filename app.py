@@ -105,8 +105,8 @@ for _d in sorted(x for x in PARAMETROS_BASE.iterdir() if x.is_dir() and (x / "di
     VERSIONES[_p.version] = _p.nombre
 motor = M.Motor(PREGUNTAS, M.Almacen(DATA_DIR), INSTRUMENTO, NOMBRE_AGENTE, MENSAJE_FINAL,
                 respuesta_directa=os.getenv("RESPUESTA_DIRECTA", "1") == "1", parametros=PARAMETROS,
-                formulario_url=os.getenv("FORMULARIO_URL", ""),
-                formulario_campo=os.getenv("FORMULARIO_CAMPO_CODIGO", ""))
+                evaluacion=json.loads((PARAMETROS_BASE / "evaluacion.json").read_text(encoding="utf-8"))
+                if (PARAMETROS_BASE / "evaluacion.json").exists() else None)
 
 PROMPT = (BASE_DIR / "prompt.md").read_text(encoding="utf-8").replace("{{NOMBRE_AGENTE}}", NOMBRE_AGENTE)
 PROMPT_RESULTADO = (BASE_DIR / "prompt-resultado.md").read_text(encoding="utf-8").replace(
@@ -165,6 +165,15 @@ class Mensaje(BaseModel):
 class Accion(BaseModel):
     sesion_id: str = Field(max_length=64)
     item_actual: Optional[int] = None
+
+
+class EvaluacionIn(BaseModel):
+    sesion_id: str = Field(max_length=64)
+    p1: str = Field(default="", max_length=100)
+    p2: str = Field(default="", max_length=100)
+    p3: str = Field(default="", max_length=100)
+    p4: list = Field(default_factory=list, max_length=5)
+    p5: str = Field(default="", max_length=1000)
 
 
 class Cambio(BaseModel):
@@ -378,6 +387,26 @@ async def enviar(req: Accion, request: Request):
             raise HTTPException(409, {"codigo": "desincronizado", "mensaje": str(e)})
         log.info(json.dumps({"evento": "enviar", "codigo": s["codigo"]}))
         return await _cerrar(s, nuevos)
+
+
+@app.post("/api/evaluacion")
+async def evaluacion(req: EvaluacionIn, request: Request):
+    """Evaluación del cliente al final del resultado: al enviarla se desbloquea el PDF. Una sola vez."""
+    _check_rate("s:" + req.sesion_id, RATE_LIMIT)
+    async with _locks[req.sesion_id]:
+        s = motor.almacen.cargar(req.sesion_id)
+        if not s:
+            raise HTTPException(404, "Sesión no encontrada.")
+        request.state.codigo = s["codigo"]
+        try:
+            motor.guardar_evaluacion(s, req.model_dump())
+        except ValueError as e:
+            if str(e) == "ya_enviada":
+                raise HTTPException(409, {"codigo": "ya_enviada", "mensaje": "Tu evaluación ya estaba guardada. ¡Gracias!"})
+            raise HTTPException(409 if "terminar" in str(e) else 400, str(e))
+        motor.almacen.guardar(s)
+        log.info(json.dumps({"evento": "evaluacion", "codigo": s["codigo"]}))  # sin el contenido de las respuestas
+        return _salida(s, [])
 
 
 if IA_MODO == "externo":

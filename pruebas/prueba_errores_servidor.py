@@ -6,7 +6,8 @@
      tomado. Lo mismo con el mensaje del resultado: sale el texto fijo.
   3. Registro en DATA_DIR/logs/vokai.log: errores con traceback y código de sesión, tiempos de espera, y NUNCA el
      texto que escribió el alumno. Se descarga desde el panel (/api/panel/registro).
-  4. Liga del formulario: sin URL no hay botón; con URL sin campo, sin prellenar; con campo, prellenada.
+  4. (10-dic) Ya no hay liga al Google Form. Evaluación antes del PDF: valida opciones y filas, la 5 opcional con
+     tope, solo con el test terminado, una sola vez, y el texto de la 5 no llega al registro técnico.
 
 Uso: python prueba_errores_servidor.py <carpeta_datos_temporal>
 """
@@ -23,9 +24,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 DATA = Path(sys.argv[1])
 shutil.rmtree(DATA, ignore_errors=True)
 os.environ.update({"DATA_DIR": str(DATA), "IA_MODO": "gemini", "GEMINI_API_KEY": "llave-falsa-de-prueba",
-                   "GEMINI_TIMEOUT": "1.5", "ADMIN_KEY": "k", "RATE_LIMIT_PER_10MIN": "100000",
-                   "FORMULARIO_URL": "https://docs.google.com/forms/d/e/ABC/viewform?usp=sf_link",
-                   "FORMULARIO_CAMPO_CODIGO": "987654"})
+                   "GEMINI_TIMEOUT": "1.5", "ADMIN_KEY": "k", "RATE_LIMIT_PER_10MIN": "100000"})
 APP_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(APP_DIR))
 os.chdir(APP_DIR)
@@ -121,14 +120,33 @@ check("4) descargar el registro sin sesión del panel: 401", r.status_code == 40
 r = cli.get("/api/panel/registro", headers={"X-Admin-Key": "k"})
 check("4) descargar el registro con la clave", r.status_code == 200 and "error_interno" in r.text)
 
-# 5) liga del formulario
+# 5) evaluación del cliente (10-dic): validación en el servidor
 vista = r2.json()["estado"]["resultado"]
-check("5) con URL y campo: liga prellenada (y sin el usp viejo)",
-      vista["formulario_url"] == f"https://docs.google.com/forms/d/e/ABC/viewform?usp=pp_url&entry.987654={codigo}", vista["formulario_url"])
-m = M.Motor(A.PREGUNTAS, A.motor.almacen, {}, "Kai", "", formulario_url="https://x.test/form/viewform")
-check("5) con URL sin campo: liga sin prellenar", m.url_formulario("VK-AAAAAA") == "https://x.test/form/viewform")
-m = M.Motor(A.PREGUNTAS, A.motor.almacen, {}, "Kai", "")
-check("5) sin URL: no hay botón", m.url_formulario("VK-AAAAAA") is None)
+ev = vista["evaluacion"]
+check("5) el resultado trae la evaluación pendiente, con las 3 áreas del alumno en la 4",
+      vista["evaluacion_enviada"] is False and [f["area"] for f in ev["preguntas"][3]["filas"]] == [t["area"] for t in vista["top3"]])
+check("5) ya no hay liga al Google Form", "formulario_url" not in vista)
+ok = {"sesion_id": sid, "p1": "Fáciles", "p2": "Sí, en parte", "p3": "Adecuado", "p4": ["Sí", "No", "Sí"], "p5": "TEXTO-PRIVADO-EVAL-456"}
+r = cli.post("/api/evaluacion", json={**ok, "p1": "Más o menos"})
+check("5) opción que no existe: 400", r.status_code == 400, str(r.status_code))
+r = cli.post("/api/evaluacion", json={**ok, "p4": ["Sí", "No"]})
+check("5) faltan filas de la 4: 400", r.status_code == 400)
+r = cli.post("/api/evaluacion", json={**ok, "p5": "x" * 1001})
+check("5) comentario de más de 1000: rechazado", r.status_code in (400, 422), str(r.status_code))
+otra = cli.post("/api/sesion", json={"nombre": "Prueba sin terminar"}).json()["estado"]["sesion_id"]
+r = cli.post("/api/evaluacion", json={**ok, "sesion_id": otra})
+check("5) test sin terminar: 409", r.status_code == 409)
+r = cli.post("/api/evaluacion", json=ok)
+check("5) evaluación completa: se guarda", r.status_code == 200 and r.json()["estado"]["resultado"]["evaluacion_enviada"] is True)
+g = guardado()["evaluacion"]
+check("5) en la sesión: respuestas, filas de la 4 con su área y fecha",
+      g["p1"] == "Fáciles" and [x["respuesta"] for x in g["p4"]] == ["Sí", "No", "Sí"] and g["p4"][0]["area"] == vista["top3"][0]["area"] and g["enviada_en"])
+res = json.loads((DATA / "resultados" / f"{codigo}.json").read_text(encoding="utf-8"))
+check("5) en el JSON de resultados", res["evaluacion"]["p5"] == "TEXTO-PRIVADO-EVAL-456")
+r = cli.post("/api/evaluacion", json={**ok, "p1": "Muy fáciles"})
+check("5) segundo envío: 409 sin cambiar nada", r.status_code == 409 and guardado()["evaluacion"]["p1"] == "Fáciles")
+log = (DATA / "logs" / "vokai.log").read_text(encoding="utf-8")
+check("5) el registro técnico tiene el evento pero NO el comentario", '"evento": "evaluacion"' in log and "TEXTO-PRIVADO-EVAL-456" not in log)
 
 print("\nRESULTADO:", "TODO PASA" if not fallas else f"{len(fallas)} FALLA(S): {fallas}")
 sys.exit(1 if fallas else 0)

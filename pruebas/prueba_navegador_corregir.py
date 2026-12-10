@@ -4,7 +4,7 @@ Contesta las 60, cambia una con "Regresar a la anterior", cambia otra en la revi
 revisión), envía y comprueba que el resultado, el JSON, el CSV y el Excel del cliente salgan con los valores
 cambiados y que después de enviar ya no se pueda cambiar nada. Toma capturas.
 
-Uso (servidor con ADMIN_KEY y, para ver el botón del formulario, FORMULARIO_URL + FORMULARIO_CAMPO_CODIGO):
+Uso (servidor con ADMIN_KEY; desde el 10-dic ya no hay botón al Google Form):
   python prueba_navegador_corregir.py <url> <ADMIN_KEY> <carpeta_capturas>
 """
 
@@ -114,16 +114,9 @@ with sync_playwright() as p:
     pg.wait_for_selector("#resultado")
     pg.wait_for_timeout(600)
     check("al enviar sale el resultado y desaparece la revisión", pg.locator("#revision").count() == 0)
-    form = pg.locator("#btnFormulario")
-    if form.count():
-        href = form.get_attribute("href")
-        check("botón del formulario con el código prellenado", codigo in href and "usp=pp_url" in href, href)
-        check("el botón del formulario abre en otra pestaña", form.get_attribute("target") == "_blank")
-        form.scroll_into_view_if_needed()
-        pg.wait_for_timeout(300)
-        pg.screenshot(path=str(OUT / "celular-resultado-formulario.png"))
-    else:
-        check("botón del formulario (servidor sin FORMULARIO_URL)", False)
+    check("10-dic: ya no hay botón al Google Form", pg.locator("#btnFormulario").count() == 0)
+    check("10-dic: el PDF queda bloqueado hasta contestar la evaluación",
+          pg.locator("#evaluacion").count() == 1 and pg.locator("#guardarPdf").is_disabled())
     pg.evaluate("document.getElementById('resultado').scrollIntoView()")
     pg.wait_for_timeout(300)
     pg.screenshot(path=str(OUT / "celular-resultado-9dic.png"))

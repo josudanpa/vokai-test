@@ -37,6 +37,17 @@ def esperar_quieto(page):
     page.wait_for_function("() => !document.querySelector('.typing')")
 
 
+def contestar_evaluacion(page):
+    """10-dic: la evaluación del cliente desbloquea el PDF."""
+    for preg in page.locator(".ev-preg[data-tipo='opcion']").all():
+        preg.locator(".ev-op").first.click()
+    for fila in page.locator(".ev-fila").all():
+        fila.locator(".ev-sn").first.click()
+    page.click("#evEnviar")
+    page.wait_for_selector(".ev-gracias")
+    page.wait_for_timeout(800)
+
+
 def revisar_resultado(page, codigo, prefijo):
     adm = httpx.get(f"{URL}/api/admin/resultado/{codigo}", headers={"X-Admin-Key": ADMIN}).json()
     calc = adm["resultado"]["calculo"]
@@ -83,6 +94,9 @@ with sync_playwright() as p:
     revisar_resultado(pg, codigo, "celular")
     check("celular: botones y caja de texto ocultos al terminar", not pg.locator(".escala").is_visible())
     pg.evaluate("window.__imprimio = false; window.print = () => { window.__imprimio = true; }")
+    check("celular: el PDF está bloqueado hasta contestar la evaluación", pg.locator("#guardarPdf").is_disabled())
+    contestar_evaluacion(pg)
+    pg.evaluate("window.__imprimio = false")
     pg.click("#guardarPdf")
     check("celular: el botón 'Guardar mi resultado' abre imprimir/guardar PDF", pg.evaluate("window.__imprimio"))
     pg.evaluate("document.getElementById('resultado').scrollIntoView()")

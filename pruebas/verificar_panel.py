@@ -66,7 +66,7 @@ for ruta in (DATA / "sesiones").glob("*.json"):
         ult = datetime.fromisoformat(s.get("actualizada") or s["creada"])
         estado = "en_curso" if ahora - ult <= timedelta(hours=24) else "abandonado"
     a = {"codigo": s["codigo"], "prueba": prueba, "estado": estado, "vals": vals, "creada": s["creada"],
-         "alertas": len(s.get("alertas") or []), "version": None}
+         "alertas": len(s.get("alertas") or []), "version": None, "ev": s.get("evaluacion")}
     if estado == "terminado":
         calc = s["resultado"]["calculo"]
         version = calc.get("version_nombre", "excel-26")
@@ -103,6 +103,12 @@ def esperado(ocultar=True, estado="", desde="", hasta="", version=""):
                   (round(x, 3) if (x := alfa([[a["vals"][i] for i in ACTIVA[k]["items"]] for a in t])) is not None else None)
                   for k in K},
          "codigos": sorted(a["codigo"] for a in f)}
+    con = [a for a in t if a["ev"]]
+    c["ev"] = {"contestadas": len(con),
+               "p1": dict(Counter(a["ev"]["p1"] for a in con)), "p2": dict(Counter(a["ev"]["p2"] for a in con)),
+               "p3": dict(Counter(a["ev"]["p3"] for a in con)),
+               "si": [sum(1 for a in con for x in a["ev"]["p4"] if x["lugar"] == L and x["respuesta"] == "Sí") for L in (1, 2, 3)],
+               "comentarios": sorted(a["codigo"] for a in con if a["ev"].get("p5"))}
     return r, c
 
 
@@ -138,6 +144,17 @@ for nombre, q in casos:
         malos.append("alfa")
     if sorted(a["codigo"] for a in d["alumnos"]) != cj["codigos"]:
         malos.append("lista de alumnos")
+    de = dc["evaluacion"]
+    pq = {q["id"]: q for q in de["preguntas"]}
+    if de["contestadas"] != cj["ev"]["contestadas"]:
+        malos.append("evaluación: contestadas")
+    for k in ("p1", "p2", "p3"):
+        if {x["opcion"]: x["n"] for x in pq[k]["conteos"] if x["n"]} != cj["ev"][k]:
+            malos.append(f"evaluación {k}")
+    if [l["si"] for l in pq["p4"]["lugares"]] != cj["ev"]["si"]:
+        malos.append("evaluación p4 (Sí por lugar)")
+    if sorted(x["codigo"] for x in de["comentarios"]) != cj["ev"]["comentarios"]:
+        malos.append("evaluación comentarios")
     ok = not malos
     total_ok += ok
     rr = d["resumen"]
@@ -147,8 +164,8 @@ for nombre, q in casos:
 md = ["| Filtro | Iniciados | Terminados | En curso | Abandonados | % terminación | Min. promedio | Con alertas | Contra el cálculo independiente |",
       "|---|---|---|---|---|---|---|---|---|", *filas, "",
       f"**{total_ok} de {len(casos)} filtros coinciden en todo**: los 9 números del resumen, interés dominante, Top 1, "
-      "Top 3, promedio y etiquetas de las 8 dimensiones, promedio de las 60 afirmaciones, alfa de las 8 escalas y "
-      "la lista de alumnos."]
+      "Top 3, promedio y etiquetas de las 8 dimensiones, promedio de las 60 afirmaciones, alfa de las 8 escalas, "
+      "la lista de alumnos y la evaluación (contestadas, conteos de la 1-3, Sí por lugar de la 4 y comentarios)."]
 SALIDA.write_text("\n".join(md) + "\n", encoding="utf-8")
 print("\n".join(md))
 sys.exit(0 if total_ok == len(casos) else 1)

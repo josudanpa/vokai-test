@@ -29,8 +29,9 @@ preguntas = M.cargar_preguntas(BASE / "preguntas-vocai.csv")
 almacen = M.Almacen(data_dir)
 inst = {"nombre": "VOKai (datos sintéticos)", "total_items": 60, "escala": "likert_1_5"}
 P_EXCEL, P_DOC = RES.Parametros(BASE / "parametros"), RES.Parametros(BASE / "parametros" / "doc-v1")
-m_excel = M.Motor(preguntas, almacen, inst, "Kai", "Fin {codigo}", parametros=P_EXCEL)
-m_doc = M.Motor(preguntas, almacen, inst, "Kai", "Fin {codigo}", parametros=P_DOC)
+EVAL = json.loads((BASE / "parametros" / "evaluacion.json").read_text(encoding="utf-8"))
+m_excel = M.Motor(preguntas, almacen, inst, "Kai", "Fin {codigo}", parametros=P_EXCEL, evaluacion=EVAL)
+m_doc = M.Motor(preguntas, almacen, inst, "Kai", "Fin {codigo}", parametros=P_DOC, evaluacion=EVAL)
 
 NOMBRES = ["Sofía", "Valentina", "Regina", "Camila", "Ximena", "Mariana", "Renata", "Fernanda", "Daniela", "Andrea",
            "Santiago", "Mateo", "Sebastián", "Leonardo", "Emiliano", "Diego", "Daniel", "Alejandro", "Iker", "Gael",
@@ -135,6 +136,19 @@ for n in range(N):
         s["es_prueba"] = True  # marcada a mano en el panel aunque no se llame "Prueba"
     s["sintetico"] = True
     almacen._escribir(almacen.dir_s / f"{s['sesion_id']}.json", s)
+    if s["estado"] == "completo" and mo.evaluacion and rnd.random() < 0.85:  # 10-dic: evaluación del cliente
+        defin = mo.preguntas_evaluacion(s)
+        datos = {}
+        for q in defin["preguntas"]:
+            if q["tipo"] == "opcion":
+                datos[q["id"]] = rnd.choice(q["opciones"])
+            elif q["tipo"] == "areas_si_no":
+                datos[q["id"]] = [rnd.choice(["Sí", "Sí", "No"]) for _ in q["filas"]]
+            else:
+                datos[q["id"]] = rnd.choice(["", "", "Agregaría preguntas sobre deportes", "Que fuera más corto",
+                                             "Me gustaría ver carreras en Querétaro"])
+        mo.guardar_evaluacion(s, datos)
+        s["evaluacion"]["enviada_en"] = s["completada"]
     if s["estado"] == "completo":
         almacen.guardar_resultado(s, mo.resultado(s))
     resumen["terminados" if s["estado"] == "completo" else "a_medias"] += 1

@@ -1,12 +1,13 @@
 # Parámetros del resultado (se cambian aquí, sin tocar código)
 
-Tres archivos. Al reiniciar el servicio se vuelven a leer; `/health` muestra `parametros` (una huella de 12 letras) para confirmar qué versión está corriendo.
+Tres archivos del resultado (más la evaluación). Al reiniciar el servicio se vuelven a leer; `/health` muestra `parametros` (una huella de 12 letras) para confirmar qué versión está corriendo.
 
 | Archivo | Qué es | De dónde sale |
 |---|---|---|
 | `matriz-carreras.csv` | Las 15 áreas: clave RIASEC, área, carreras, **oferta pública**, **oferta privada**, los 8 pesos y la justificación. | Hoja "Matriz Carreras" del Excel del cliente, extraída con `herramientas/extraer_parametros.py` (lee las fórmulas, no se retipeó). |
 | `dimensiones.json` | Qué ítems forman cada dimensión (COG 1-20, PER 21-40, R/I/A/S/E/C de 3 ítems) y los cortes de interpretación del Excel. | Hoja "Resultados y Perfil", con la misma herramienta. |
 | `textos-alumno.json` | Lo que lee el alumno: nombre y frase de cada interés, frases de fortalezas (ítems 1-40), aviso y mensaje fijo. | Redacción de Digital Crew (no viene del Excel). Por validar con Dulce. |
+| `evaluacion.json` (10-dic) | Las 5 preguntas de la evaluación que el alumno contesta para descargar su PDF (textos y opciones). Cambiar el campo `version` si se cambian. | Google Form "Evaluación del Instrumento Vocacional" del cliente, textos exactos. No interviene en el cálculo. |
 
 ## Cambios típicos
 
