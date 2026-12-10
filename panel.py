@@ -260,6 +260,8 @@ class Panel:
             "dominante_nombre": NOMBRE_DIM.get(f["dominante"]) if f["dominante"] else None,
             "top1": f["top3"][0] if f["top3"] else None, "version": f["version"],
             "es_prueba": f["es_prueba"], "alertas": f["alertas"], "duracion_min": f["duracion_min"],
+            "en_revision": f["estado_base"] == "revision",
+            "actualizada": f["actualizada"],
         } for f in tabla]
         return {"resumen": resumen, "conjunto": conjunto, "alumnos": alumnos,
                 "versiones_disponibles": sorted(set(self.versiones.values())),
@@ -284,10 +286,12 @@ class Panel:
                 "intercambio": x.get("intercambio") if x and x["como_se_obtuvo"] not in ("boton", "directo") else None,
                 "aclaraciones": (s.get("aclaraciones") or {}).get(str(p["id"]), 0),
                 "correcciones": x["correcciones"] if x else 0,
+                "valor_anterior": x.get("valor_anterior") if x else None,
             })
         calc = r["calculo"] if r else None
         return {
             "codigo": s["codigo"], "nombre": f["nombre"], "estado": f["estado"], "contestadas": f["contestadas"],
+            "en_revision": s.get("estado") == "revision",
             "creada": s.get("creada"), "completada": s.get("completada"), "duracion_min": f["duracion_min"],
             "es_prueba": f["es_prueba"], "version": f["version"],
             "version_huella": calc["version_parametros"] if calc else None,

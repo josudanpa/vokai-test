@@ -247,7 +247,8 @@ def interpretar_reglas(texto: str) -> dict:
 # --------------------------------------------------------------------------- #
 class Motor:
     def __init__(self, preguntas: list[dict], almacen: Almacen, instrumento: dict, nombre_agente: str,
-                 mensaje_final: str, respuesta_directa: bool = True, parametros: "RES.Parametros | None" = None):
+                 mensaje_final: str, respuesta_directa: bool = True, parametros: "RES.Parametros | None" = None,
+                 formulario_url: str = "", formulario_campo: str = ""):
         self.preguntas = preguntas
         self.por_id = {p["id"]: p for p in preguntas}
         self.almacen = almacen
@@ -256,6 +257,8 @@ class Motor:
         self.mensaje_final = mensaje_final
         self.respuesta_directa = respuesta_directa
         self.parametros = parametros
+        self.formulario_url = (formulario_url or "").strip()
+        self.formulario_campo = (formulario_campo or "").strip()
 
     # ---- utilidades ----
     @property
@@ -293,8 +296,80 @@ class Motor:
                        if actual else None),
             "escala": [{"valor": v, "etiqueta": ESCALA_CORTA[v]} for v in range(1, 6)],
             "corrigiendo": s.get("corrigiendo"),
+            "puede_regresar": bool(s["estado"] == "en_curso" and actual and self.numero(actual) > 1),
+            "revision": self.lista_revision(s) if s["estado"] == "revision" else None,
             "resultado": self.vista_resultado(s),
         }
+
+    # ---- revisión antes de enviar (9-dic) ----
+    def lista_revision(self, s: dict) -> list:
+        """Las 60 con su respuesta actual, para la pantalla de revisión."""
+        return [{"item": p["id"], "numero": n, "texto": p["texto"],
+                 "bloque": 1 if n <= 20 else (2 if n <= 40 else 3),
+                 "valor": (s["respuestas"].get(str(p["id"])) or {}).get("valor")}
+                for n, p in enumerate(self.preguntas, 1)]
+
+    def anterior(self, s: dict) -> list:
+        """Botón "Regresar a la anterior": muestra otra vez la afirmación previa a la que está en pantalla.
+        Igual que la corrección por chat (acción corregir): al contestarla, sigue en la primera pendiente."""
+        if s["estado"] != "en_curso" or not s.get("actual"):
+            raise ValueError("solo se puede regresar mientras se contesta el test")
+        num = self.numero(s["actual"])
+        if num <= 1:
+            raise ValueError("no hay afirmación anterior")
+        objetivo = self.preguntas[num - 2]["id"]
+        if str(objetivo) not in s["respuestas"]:
+            raise ValueError("la anterior todavía no tiene respuesta")
+        self._msg(s, "alumno", "↩ Regresar a la anterior", item=None, boton=True, accion="anterior")
+        s["corrigiendo"] = objetivo
+        s["actual"] = objetivo
+        s["pendiente"] = None
+        nuevos = [self._msg(s, "agente", "Va, aquí está otra vez. Elige el número que va contigo y seguimos donde ibas.")]
+        nuevos.append(self.tarjeta(s, objetivo))
+        return nuevos
+
+    def cambiar(self, s: dict, item: int, valor: int) -> bool:
+        """Cambia una respuesta desde la pantalla de revisión. Cuenta como corrección. Devuelve si cambió."""
+        if s["estado"] != "revision":
+            raise ValueError("solo se puede cambiar en la revisión, antes de enviar")
+        if item not in self.por_id or valor not in ESCALA:
+            raise ValueError("afirmación o valor inválido")
+        previo = s["respuestas"].get(str(item))
+        if previo and previo["valor"] == valor:
+            return False
+        s["actual"] = item
+        self._registrar(s, valor, "revision", f"{valor} · {ESCALA_CORTA[valor]}")
+        s["actual"] = None
+        return True
+
+    def enviar(self, s: dict) -> list:
+        """"Enviar y ver mi resultado": aquí (y ya no al contestar la 60) se calcula el resultado y el test
+        queda completo. Después ya no se puede cambiar nada."""
+        if s["estado"] == "completo":
+            return []
+        if s["estado"] != "revision" or self.siguiente_pendiente(s) is not None:
+            raise ValueError("todavía faltan afirmaciones por contestar")
+        s["estado"] = "completo"
+        s["actual"] = None
+        s["pendiente"] = None
+        s["corrigiendo"] = None
+        s["completada"] = ahora()
+        self.asegurar_resultado(s)
+        self.almacen.guardar_resultado(s, self.resultado(s))
+        return [self._msg(s, "agente", self.mensaje_final.replace("{codigo}", s["codigo"]))]
+
+    def url_formulario(self, codigo: str) -> Optional[str]:
+        """Liga al Google Form de evaluación, prellenada con el código si se configuró el campo (entry.<ID>)."""
+        if not self.formulario_url:
+            return None
+        if not self.formulario_campo:
+            return self.formulario_url
+        from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+        campo = self.formulario_campo if self.formulario_campo.startswith("entry.") else f"entry.{self.formulario_campo}"
+        u = urlsplit(self.formulario_url)
+        q = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if k not in ("usp", campo)]
+        q += [("usp", "pp_url"), (campo, codigo)]
+        return urlunsplit((u.scheme, u.netloc, u.path, urlencode(q), u.fragment))
 
     # ---- resultado (fase 2) ----
     def valores(self, s: dict) -> dict:
@@ -318,6 +393,7 @@ class Motor:
         v = RES.vista_alumno(r["calculo"], self.valores(s), self.parametros, s["alumno"].get("nombre"))
         if r.get("mensaje_ia"):
             v["mensaje"] = r["mensaje_ia"]
+        v["formulario_url"] = self.url_formulario(s["codigo"])
         return v
 
     def contexto_resultado_ia(self, s: dict) -> str:
@@ -371,10 +447,16 @@ class Motor:
             return [{"rol": "agente", "t": ahora(),
                      "texto": f"¡Hola de nuevo{', ' + nombre if nombre else ''}! 👋 Tu test ya está terminado. "
                               "Aquí abajo está tu resultado 👇"}]
+        nombre = s["alumno"].get("nombre")
+        if s["estado"] == "revision":
+            self.almacen.guardar(s)
+            return [{"rol": "agente", "t": ahora(),
+                     "texto": f"¡Qué bueno que regresaste{', ' + nombre if nombre else ''}! 🙌 Ya contestaste las "
+                              f"{self.total}. Revisa tus respuestas abajo y, cuando estés listo, toca "
+                              "**Enviar y ver mi resultado**."}]
         s["actual"] = s.get("corrigiendo") or self.siguiente_pendiente(s)
         s["pendiente"] = None
         n = len(s["respuestas"])
-        nombre = s["alumno"].get("nombre")
         nuevos = [{"rol": "agente", "t": ahora(),
                    "texto": f"¡Qué bueno que regresaste{', ' + nombre if nombre else ''}! 🙌 Llevas **{n} de "
                             f"{self.total}**. Seguimos donde te quedaste."}]
@@ -417,13 +499,15 @@ class Motor:
         if acuse:
             nuevos.append(self._msg(s, "agente", acuse))
         if sig is None:
-            s["estado"] = "completo"
+            # 9-dic: ya no se calcula aquí. Primero la pantalla de revisión; el resultado se calcula en enviar().
+            s["estado"] = "revision"
             s["actual"] = None
-            s["completada"] = ahora()
-            self.asegurar_resultado(s)
-            resultado = self.resultado(s)
-            self.almacen.guardar_resultado(s, resultado)
-            nuevos.append(self._msg(s, "agente", self.mensaje_final.replace("{codigo}", s["codigo"])))
+            s["pendiente"] = None
+            s["corrigiendo"] = None
+            nuevos.append(self._msg(s, "agente",
+                                    f"¡Llegaste al final! 🎉 Antes de ver tu resultado, revisa tus {self.total} "
+                                    "respuestas: si quieres cambiar alguna, toca otro número en la lista. Cuando "
+                                    "estés listo, toca **Enviar y ver mi resultado**."))
             return nuevos
         num = self.numero(sig)
         if num in SECCIONES and num != 1:
@@ -451,6 +535,10 @@ class Motor:
         """Primer paso del turno. Devuelve {'nuevos': [...]} o {'necesita_ia': True}."""
         if s["estado"] == "completo":
             return {"nuevos": [self._msg(s, "agente", "Tu test ya está terminado ✅. ¡Gracias!")]}
+        if s["estado"] == "revision":
+            return {"nuevos": [{"rol": "agente", "t": ahora(),
+                                "texto": "Estás en la revisión: cambia tus respuestas tocando otro número en la "
+                                         "lista y, cuando estés listo, toca **Enviar y ver mi resultado**."}]}
         item = s["actual"]
         if valor_boton is not None:
             if valor_boton not in ESCALA:
@@ -601,6 +689,7 @@ class Motor:
             "inicio": s["creada"],
             "fin": s.get("completada"),
             "duracion_minutos": round((fin - ini).total_seconds() / 60, 1) if fin else None,
+            "estado": s.get("estado"),
             "completo": all(v is not None for v in valores),
             "contestadas": sum(v is not None for v in valores),
             "escala": {str(k): v for k, v in ESCALA.items()},

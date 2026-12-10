@@ -72,6 +72,10 @@ with sync_playwright() as p:
     for i in range(1, 61):
         pg.locator(".escala button").nth(GUION["respaldo"][str(i)] - 1).click()
         esperar_quieto(pg)
+    # 9-dic: al contestar la 60 aparece la revisión; el resultado sale al tocar "Enviar"
+    pg.wait_for_selector("#revision")
+    pg.once("dialog", lambda d: d.accept())
+    pg.click("#btnEnviar")
     pg.wait_for_selector("#resultado")
     pg.wait_for_timeout(800)
     codigo = pg.inner_text("#codigoTxt").strip()

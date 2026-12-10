@@ -103,8 +103,16 @@ for n in range(N):
             mo.aplicar(s, M.interpretar_reglas("a veces quiero hacerme daño"), "reglas")
             alerta = False
         contestar(mo, s, item, vals[item])
-        if s["estado"] == "completo":
+        if s["estado"] in ("completo", "revision"):
             break
+    if s["estado"] == "revision":
+        if n % 37 == 5:  # 9-dic: algunos se quedan en la revisión sin tocar "Enviar"
+            termina = False
+        else:
+            if n % 4 == 0:  # y otros cambian una respuesta en la revisión antes de enviar
+                i = rnd.randint(1, 60)
+                mo.cambiar(s, i, 1 + (s["respuestas"][str(i)]["valor"] % 5))
+            mo.enviar(s)
     # fechas: inicio repartido entre el 1 y el 8 de diciembre; duración 6-35 min
     if termina:
         ini = INICIO + timedelta(minutes=rnd.randint(0, int((AHORA - INICIO).total_seconds() // 60) - 60))

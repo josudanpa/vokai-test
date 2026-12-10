@@ -131,6 +131,44 @@
     .resultado h3, .resultado .sub { break-after: avoid; }
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   }
+
+  /* ---- 9-dic: regresar a la anterior, revisión antes de enviar, avisos de conexión, formulario ---- */
+  .btn-regresar { display: inline-flex; align-items: center; gap: 4px; margin-top: 12px; padding: 8px 14px; border-radius: 99px;
+    border: 1.5px solid var(--border); background: var(--panel); color: var(--brand); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .btn-regresar:disabled { opacity: .5; }
+  .msg.aviso-conexion .bubble { background: #fff7e0; border: 1px solid #f1d98a; color: #5c4700; font-size: 13.5px; text-align: left; border-radius: 12px; }
+  .msg.aviso-conexion.error .bubble { background: #fdecea; border-color: #f3b4ad; color: #8a1c12; }
+  .revision { background: var(--panel); border: 1px solid var(--border); border-radius: 20px; padding: 16px 12px 8px; margin: 6px 0 16px; box-shadow: 0 10px 30px rgba(0,0,0,.07); }
+  .rev-cab { padding: 0 4px 6px; }
+  .rev-cab h2 { margin: 0 0 4px; font-size: 21px; }
+  .rev-cab p { margin: 0 0 10px; color: var(--muted); font-size: 14.5px; }
+  .rev-leyenda { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rev-leyenda span { background: var(--chip); border-radius: 99px; padding: 3px 9px; font-size: 12px; }
+  .rev-leyenda b { color: var(--brand); }
+  .rev-bloque { margin-top: 12px; border-top: 1px solid var(--border); }
+  .rev-bloque summary { cursor: pointer; padding: 12px 4px; font-weight: 800; font-size: 16px; list-style-position: inside; }
+  .rev-bloque summary span { color: var(--muted); font-weight: 500; font-size: 13px; margin-left: 4px; }
+  .rev-item { padding: 12px 4px 14px; border-top: 1px dashed var(--border); }
+  .rev-item.guardando { opacity: .7; }
+  .rev-txt { font-size: 15px; line-height: 1.4; }
+  .rev-txt b { color: var(--brand); }
+  .rev-chips { display: flex; align-items: center; gap: 8px; margin-top: 9px; flex-wrap: wrap; }
+  .chip-v { width: 46px; height: 46px; border-radius: 50%; border: 1.5px solid var(--border); background: var(--panel); color: var(--text);
+    font: inherit; font-size: 18px; font-weight: 800; cursor: pointer; }
+  .chip-v[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 4px 12px rgba(108,76,241,.35); }
+  .rev-ok { font-size: 12.5px; color: #127a5c; font-weight: 600; }
+  .barra-enviar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--glass); backdrop-filter: blur(10px);
+    border-top: 1px solid var(--border); padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); text-align: center; }
+  body.revisando .barra-enviar { display: block; }
+  body.revisando footer { display: none; }
+  body.revisando main { padding-bottom: 120px; }
+  #btnEnviar { width: 100%; max-width: 520px; height: 54px; border: 0; border-radius: 14px; background: var(--brand-2); color: #062a24;
+    font: inherit; font-size: 16.5px; font-weight: 800; cursor: pointer; }
+  #btnEnviar:disabled { opacity: .6; }
+  .barra-enviar small { display: block; color: var(--muted); font-size: 12px; margin-top: 5px; }
+  .formulario { margin: 14px 0; }
+  .btn-form { display: block; text-align: center; padding: 14px; border-radius: 14px; background: var(--brand-2); color: #062a24; font-weight: 800; text-decoration: none; }
+  .formulario p { font-size: 12.5px; color: var(--muted); text-align: center; margin: 6px 0 0; }
 </style>
 </head>
 <body>
@@ -166,6 +204,11 @@
   </div>
 </main>
 
+<div class="barra-enviar no-print" id="barraEnviar">
+  <button id="btnEnviar" type="button">Enviar y ver mi resultado</button>
+  <small>Después de enviar ya no podrás cambiar tus respuestas.</small>
+</div>
+
 <footer>
   <div class="escala" id="escala"></div>
   <form id="form">
@@ -180,13 +223,15 @@
   const API = window.VOKAI_API || "";
   const STORE = "vokai-sesion";
   const ESCALA = [[1, "Nada que ver conmigo"], [2, "Casi no va conmigo"], [3, "A veces / Neutral"], [4, "Sí va conmigo"], [5, "Totalmente yo"]];
+  const BLOQUES = { 1: "Cómo piensas y aprendes", 2: "Cómo eres y cómo reaccionas", 3: "Qué te gusta y qué te interesa" };
   const $ = id => document.getElementById(id);
   const logEl = $("log"), chatEl = $("chat"), input = $("input"), sendBtn = $("send");
   let sesion = null, busy = false;
 
-  const esc = s => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const inline = s => esc(s).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>");
   const render = md => md.replace(/\r/g, "").split(/\n{2,}/).map(p => "<p>" + p.split("\n").map(inline).join("<br>") + "</p>").join("");
+  const pausa = ms => new Promise(r => setTimeout(r, ms));
 
   function scroll() { chatEl.scrollTop = chatEl.scrollHeight; }
   function burbuja(m) {
@@ -195,16 +240,77 @@
     const b = document.createElement("div");
     b.className = "bubble";
     if (m.rol === "alumno") b.textContent = m.texto;
-    else if (m.rol === "pregunta") b.innerHTML = `<div class="num">Afirmación ${m.numero} de ${m.total}</div><div class="afirmacion">${esc(m.texto)}</div>`;
+    else if (m.rol === "pregunta") { b.innerHTML = `<div class="num">Afirmación ${m.numero} de ${m.total}</div><div class="afirmacion">${esc(m.texto)}</div>`; row.dataset.item = m.item; }
     else b.innerHTML = render(m.texto);
     row.appendChild(b); logEl.appendChild(row); scroll();
     return b;
   }
+  function aviso(texto, cls) { const b = burbuja({ rol: "sistema", texto }); b.parentElement.classList.add(...(cls || "aviso-conexion").split(" ")); return b; }
   function escribiendo() {
     const row = document.createElement("div"); row.className = "msg agente";
     row.innerHTML = '<div class="bubble"><span class="typing"><span></span><span></span><span></span></span></div>';
     logEl.appendChild(row); scroll(); return row;
   }
+
+  // ---- Conexión: reintentos y puesta al día ----
+  // Reintenta sola si se cae la red o el servidor responde 502/503/504 (p. ej. mientras se reinicia al publicar).
+  // Cada toque lleva la afirmación que el alumno tiene en pantalla (item_actual): si el servidor ya iba en otra,
+  // no aplica nada (409) y la página se pone al día. Así un toque nunca cae en una afirmación que no se vio.
+  // Aviso "Reconectando…" mientras se reintenta (uno solo, se quita al terminar).
+  let reconectando = null;
+  function mostrarReconectando() { if (sesion && !reconectando) reconectando = aviso("Reconectando…"); }
+  function quitarReconectando() { if (reconectando) { reconectando.parentElement.remove(); reconectando = null; } }
+  async function pedir(ruta, body, intentos = 4) {
+    try { return await pedirConReintentos(ruta, body, intentos); } finally { quitarReconectando(); }
+  }
+  async function pedirConReintentos(ruta, body, intentos) {
+    const esperas = [800, 2000, 4000];
+    let ultimo = { ok: false, tipo: "red", data: {} };
+    for (let i = 0; i < intentos; i++) {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 35000);
+      try {
+        const res = await fetch(API + ruta, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal });
+        clearTimeout(t);
+        let data = {}; try { data = await res.json(); } catch (_) {}
+        if (res.ok) return { ok: true, data };
+        if ([502, 503, 504].includes(res.status)) { ultimo = { ok: false, tipo: "red", data }; }
+        else return { ok: false, tipo: res.status === 409 ? "conflicto" : res.status >= 500 ? "servidor" : "cliente", status: res.status, data };
+      } catch (_) { clearTimeout(t); ultimo = { ok: false, tipo: "red", data: {} }; }
+      if (i < intentos - 1) { mostrarReconectando(); await pausa(esperas[i]); }
+    }
+    return ultimo;
+  }
+  const detalle = r => { const d = r.data && r.data.detail; return typeof d === "string" ? d : (d && d.mensaje) || ""; };
+  async function api(ruta, body) {  // para iniciar / retomar con código: error = mensaje en pantalla
+    const r = await pedir(ruta, body);
+    if (!r.ok) throw new Error(detalle(r) || "Se cortó la conexión. Revisa tu internet e intenta de nuevo.");
+    return r.data;
+  }
+  // Vuelve a pintar todo con lo que el servidor tiene guardado (sin saludo). true si lo logró.
+  async function ponerAlDia(nota, intentos = 4) {
+    if (!sesion) return false;
+    const r = await pedir("/api/retomar", { sesion_id: sesion.sesion_id, silencioso: true }, intentos);
+    if (!r.ok) return false;
+    reconectando = null;
+    logEl.innerHTML = "";
+    (r.data.historial || []).forEach(burbuja);
+    r.data.nuevos.forEach(burbuja);
+    estado(r.data.estado);
+    if (nota) aviso(nota);
+    return true;
+  }
+  async function trasFalla(r, burbujaAlumno) {
+    if (r.tipo === "cliente") { burbuja({ rol: "agente", texto: detalle(r) || "No pude procesar eso." }).classList.add("error"); return; }
+    const nota = r.tipo === "conflicto"
+      ? (detalle(r) || "Tu respuesta anterior ya estaba guardada. Seguimos aquí 👇")
+      : "Se cortó la conexión un momento, pero ya estamos al día ✅ Si tu última respuesta no aparece arriba, vuelve a tocarla.";
+    if (await ponerAlDia(nota, r.tipo === "red" ? 2 : 4)) return;
+    if (burbujaAlumno) burbujaAlumno.parentElement.remove();
+    aviso("Se cortó la conexión 😕 Revisa tu internet y vuelve a tocar tu respuesta.", "aviso-conexion error");
+  }
+
+  // ---- Estado ----
   function estado(e) {
     sesion = e;
     try { localStorage.setItem(STORE, e.sesion_id); } catch (_) {}
@@ -213,9 +319,102 @@
     const pct = Math.round(100 * e.contestadas / e.total);
     $("barra").style.width = pct + "%";
     $("barraTxt").textContent = `${e.contestadas} de ${e.total} contestadas`;
+    document.body.classList.toggle("revisando", e.estado === "revision");
+    if (e.estado === "revision" && e.revision) mostrarRevision(e.revision); else quitarRevision();
     if (e.estado === "completo") { document.body.classList.add("fin"); try { localStorage.removeItem(STORE); } catch (_) {} }
     if (e.resultado) mostrarResultado(e.resultado, e.codigo);
+    ponerBotonRegresar();
   }
+
+  // ---- Botón "Regresar a la anterior" (solo en la tarjeta actual) ----
+  function ponerBotonRegresar() {
+    document.querySelectorAll(".btn-regresar").forEach(b => b.remove());
+    if (!sesion || sesion.estado !== "en_curso" || !sesion.puede_regresar || !sesion.actual) return;
+    const tarjetas = logEl.querySelectorAll(".msg.pregunta");
+    const ult = tarjetas[tarjetas.length - 1];
+    if (!ult || +ult.dataset.item !== sesion.actual.item) return;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "btn-regresar"; b.textContent = "↩ Regresar a la anterior";
+    b.addEventListener("click", regresar);
+    ult.querySelector(".bubble").appendChild(b);
+  }
+  async function regresar() {
+    if (busy || !sesion) return;
+    bloquear(true);
+    const yo = burbuja({ rol: "alumno", texto: "↩ Regresar a la anterior" });
+    const t = escribiendo();
+    const r = await pedir("/api/anterior", { sesion_id: sesion.sesion_id, item_actual: sesion.actual && sesion.actual.item });
+    t.remove();
+    if (r.ok) { r.data.nuevos.forEach(burbuja); estado(r.data.estado); } else await trasFalla(r, yo);
+    bloquear(false);
+  }
+
+  // ---- Pantalla de revisión (antes de enviar) ----
+  function mostrarRevision(lista) {
+    let sec = $("revision");
+    if (!sec) {
+      sec = document.createElement("section");
+      sec.className = "revision"; sec.id = "revision";
+      const porBloque = { 1: [], 2: [], 3: [] };
+      lista.forEach(x => porBloque[x.bloque].push(x));
+      sec.innerHTML = `
+        <div class="rev-cab"><h2>Revisa tus respuestas</h2>
+          <p>Si quieres cambiar alguna, toca otro número. Se guarda solo. Cuando estés listo, toca <b>Enviar y ver mi resultado</b>.</p>
+          <div class="rev-leyenda">${ESCALA.map(([v, et]) => `<span><b>${v}</b> ${esc(et)}</span>`).join("")}</div></div>
+        ${[1, 2, 3].map(bq => `
+          <details class="rev-bloque" open><summary>${BLOQUES[bq]} <span>${porBloque[bq][0].numero}–${porBloque[bq][porBloque[bq].length - 1].numero}</span></summary>
+          ${porBloque[bq].map(x => `
+            <div class="rev-item" data-item="${x.item}">
+              <div class="rev-txt"><b>${x.numero}.</b> ${esc(x.texto)}</div>
+              <div class="rev-chips" role="group" aria-label="Respuesta a la afirmación ${x.numero}">
+                ${ESCALA.map(([v, et]) => `<button type="button" class="chip-v" data-v="${v}" title="${v} · ${esc(et)}" aria-label="${v} · ${esc(et)}" aria-pressed="${x.valor === v}">${v}</button>`).join("")}
+                <span class="rev-ok" aria-live="polite"></span>
+              </div>
+            </div>`).join("")}
+          </details>`).join("")}`;
+      sec.querySelectorAll(".chip-v").forEach(b => b.addEventListener("click", () => cambiar(+b.closest(".rev-item").dataset.item, +b.dataset.v)));
+      logEl.appendChild(sec);
+      setTimeout(() => sec.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+    } else {
+      lista.forEach(x => marcar(x.item, x.valor));
+    }
+  }
+  function quitarRevision() { const s = $("revision"); if (s) s.remove(); }
+  function marcar(item, valor) {
+    const fila = document.querySelector(`.rev-item[data-item="${item}"]`);
+    if (fila) fila.querySelectorAll(".chip-v").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.v === valor)));
+  }
+  async function cambiar(item, valor) {
+    if (!sesion || sesion.estado !== "revision") return;
+    const fila = document.querySelector(`.rev-item[data-item="${item}"]`);
+    const antes = +((fila.querySelector('.chip-v[aria-pressed="true"]') || {}).dataset || {}).v || null;
+    if (antes === valor) return;
+    marcar(item, valor);
+    fila.classList.add("guardando");
+    const ok = fila.querySelector(".rev-ok");
+    ok.textContent = "Guardando…";
+    const r = await pedir("/api/revision/cambiar", { sesion_id: sesion.sesion_id, item, valor });
+    fila.classList.remove("guardando");
+    if (r.ok) { ok.textContent = "✓ Guardado"; setTimeout(() => { if (ok.textContent === "✓ Guardado") ok.textContent = ""; }, 1800); return; }
+    marcar(item, antes);
+    ok.textContent = "";
+    if (r.tipo === "conflicto") { await ponerAlDia(detalle(r)); return; }
+    ok.textContent = "No se guardó: vuelve a tocar";
+  }
+  async function enviarRevision() {
+    if (busy || !sesion || sesion.estado !== "revision") return;
+    if (!confirm("¿Listo? Después de enviar ya no podrás cambiar tus respuestas.")) return;
+    bloquear(true);
+    $("btnEnviar").textContent = "Calculando tu resultado…";
+    const t = escribiendo();
+    const r = await pedir("/api/enviar", { sesion_id: sesion.sesion_id });
+    t.remove();
+    $("btnEnviar").textContent = "Enviar y ver mi resultado";
+    if (r.ok) { quitarRevision(); r.data.nuevos.forEach(burbuja); estado(r.data.estado); }
+    else await trasFalla(r, null);
+    bloquear(false);
+  }
+  $("btnEnviar").addEventListener("click", enviarRevision);
 
   // ---- Resultado (fase 2): todo lo que se muestra viene calculado del servidor ----
   function mostrarResultado(r, codigo) {
@@ -251,6 +450,8 @@
       ${r.fortalezas.length ? `<h3>${esc(r.fortalezas_titulo)}</h3><p class="sub">${esc(r.fortalezas_intro)}</p>
         <ul class="fortalezas">${r.fortalezas.map(f => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
       <div class="aviso-res">ℹ️ ${esc(r.aviso)}</div>
+      ${r.formulario_url ? `<div class="formulario no-print"><a class="btn-form" id="btnFormulario" href="${esc(r.formulario_url)}" target="_blank" rel="noopener">📝 Cuéntanos qué te pareció el test</a>
+        <p>Es un cuestionario corto. Tu opinión nos ayuda a mejorar VOKai.</p></div>` : ""}
       <button class="btn-pdf no-print" type="button" id="guardarPdf">⬇️ Guardar mi resultado (PDF)</button>
       <p class="codigo-final no-print">Con tu código <strong>${esc(codigo)}</strong> puedes volver a ver este resultado en esta página.</p>`;
     logEl.appendChild(sec);
@@ -260,15 +461,10 @@
     });
     setTimeout(() => sec.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
   }
-  async function api(ruta, body) {
-    const res = await fetch(API + ruta, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    let data = {}; try { data = await res.json(); } catch (_) {}
-    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "No pude conectarme. Intenta de nuevo.");
-    return data;
-  }
+
   function bloquear(on) {
     busy = on; sendBtn.disabled = on;
-    document.querySelectorAll(".escala button").forEach(b => b.disabled = on);
+    document.querySelectorAll(".escala button, .btn-regresar, #btnEnviar").forEach(b => b.disabled = on);
   }
   let arrancado = false;  // evita pintar dos veces si llegan dos respuestas (doble clic, recarga + código)
   function arrancar(data, historial) {
@@ -282,18 +478,15 @@
   }
   async function enviar(body, textoVisible) {
     if (busy || !sesion) return;
+    if (sesion.estado !== "en_curso") { await ponerAlDia(); return; }
     bloquear(true);
-    burbuja({ rol: "alumno", texto: textoVisible });
+    const yo = burbuja({ rol: "alumno", texto: textoVisible });
     const t = escribiendo();
-    try {
-      const data = await api("/api/mensaje", { sesion_id: sesion.sesion_id, ...body });
-      t.remove();
-      data.nuevos.forEach(burbuja);
-      estado(data.estado);
-    } catch (err) {
-      t.remove();
-      burbuja({ rol: "agente", texto: err.message }).classList.add("error");
-    } finally { bloquear(false); }
+    const r = await pedir("/api/mensaje", { sesion_id: sesion.sesion_id, item_actual: sesion.actual && sesion.actual.item, ...body });
+    t.remove();
+    if (r.ok) { r.data.nuevos.forEach(burbuja); estado(r.data.estado); }
+    else await trasFalla(r, yo);
+    bloquear(false);
   }
 
   ESCALA.forEach(([v, et]) => {
@@ -325,7 +518,11 @@
   const codigoUrl = new URLSearchParams(location.search).get("codigo");
   let guardada = null; try { guardada = localStorage.getItem(STORE); } catch (_) {}
   if (codigoUrl) api("/api/retomar", { codigo: codigoUrl }).then(d => arrancar(d, d.historial)).catch(err => errorInicio(err.message));
-  else if (guardada) api("/api/retomar", { sesion_id: guardada }).then(d => arrancar(d, d.historial)).catch(() => { try { localStorage.removeItem(STORE); } catch (_) {} });
+  else if (guardada) pedir("/api/retomar", { sesion_id: guardada }).then(r => {
+    if (r.ok) arrancar(r.data, r.data.historial);
+    else if (r.status === 404) { try { localStorage.removeItem(STORE); } catch (_) {} }
+    else errorInicio("No pude conectarme para seguir con tu test. Revisa tu internet y recarga la página en un momento.");
+  });
 })();
 </script>
 </body>

@@ -91,6 +91,22 @@ def bucle(carpeta: Path, st: dict, data: dict) -> None:
                 mostrar_resultado(carpeta, e["resultado"])
             print(f"=== TERMINADO: {e['contestadas']} de {e['total']}. Forzados: {st['forzados']} ===")
             return
+        if e["estado"] == "revision":
+            # 9-dic: al contestar la 60 se abre la revisión. El guion puede cambiar respuestas aquí
+            # ("revision_cambios": {"12": 2}) y después toca "Enviar y ver mi resultado".
+            if not st.get("en_revision"):
+                st["en_revision"] = True
+                log(carpeta, f"\n_(Pantalla de revisión: las {e['total']} afirmaciones con su respuesta y botones 1-5.)_\n")
+                for k, v in guion.get("revision_cambios", {}).items():
+                    rc = c.post("/api/revision/cambiar", json={"sesion_id": st["sesion_id"], "item": int(k), "valor": v})
+                    rc.raise_for_status()
+                    log(carpeta, f"**Alumno (revisión):** cambia la afirmación {k} a {v}\n")
+            log(carpeta, "**Alumno:** [Enviar y ver mi resultado]\n")
+            r = c.post("/api/enviar", json={"sesion_id": st["sesion_id"]})
+            r.raise_for_status()
+            data = r.json()
+            mostrar(carpeta, data["nuevos"])
+            continue
         item = e["actual"]["item"]
         # pausa programada: el alumno se va y regresa con su código
         pausa = guion.get("pausa")
@@ -110,10 +126,10 @@ def bucle(carpeta: Path, st: dict, data: dict) -> None:
             continue
         intento, forzado = siguiente_intento(st, guion, item, e.get("respondidas", []))
         if isinstance(intento, dict):
-            cuerpo = {"sesion_id": st["sesion_id"], "valor": intento["valor"]}
+            cuerpo = {"sesion_id": st["sesion_id"], "valor": intento["valor"], "item_actual": item}
             visible = f"[botón {intento['valor']}]" + (" (respaldo: el guion se quedó sin intentos)" if forzado else "")
         else:
-            cuerpo = {"sesion_id": st["sesion_id"], "texto": intento}
+            cuerpo = {"sesion_id": st["sesion_id"], "texto": intento, "item_actual": item}
             visible = intento
         log(carpeta, f"**Alumno:** {visible}\n")
         st["turnos"] += 1

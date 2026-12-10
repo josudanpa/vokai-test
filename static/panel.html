@@ -132,6 +132,7 @@
       <span class="badge" id="bParam" title="Juego de parámetros con el que se calculan los resultados nuevos"></span>
       <div class="der">
         <span class="sub" id="tGen" style="margin:0"></span>
+        <a class="btn" id="bRegistro" href="/api/panel/registro" title="Registro técnico de errores y tiempos (para soporte)">Registro técnico</a>
         <button class="btn" id="bSalir" type="button">Salir</button>
       </div>
     </div>
@@ -208,6 +209,10 @@
   const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
   const fecha = iso => { if (!iso) return "—"; const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/); return m ? `${m[3]}-${MESES[+m[2] - 1]}-${m[1]} ${m[4]}:${m[5]}` : iso; };
   const ESTADO = { terminado: "Terminado", en_curso: "En curso", abandonado: "Abandonado" };
+  // Quien ya contestó las 60 pero no ha tocado "Enviar" sigue contando como en curso (o abandonado tras 24 h).
+  const etiquetaEstado = x => x.estado === "terminado" ? "Terminado"
+    : x.en_revision ? (x.estado === "en_curso" ? "En revisión" : "Abandonado en revisión") + ` ${x.contestadas}/60`
+    : `${ESTADO[x.estado]} ${x.contestadas}/60`;
   let datos = null;
 
   async function api(ruta, opts = {}) {
@@ -289,8 +294,8 @@
       <tr class="fila" data-c="${esc(a.codigo)}">
         <td class="c-nombre">${esc(a.nombre || "(sin nombre)")}${a.es_prueba ? '<span class="prueba">prueba</span>' : ""}${a.alertas ? ` <span class="alerta-mini" title="alertas">⚠ ${a.alertas}</span>` : ""}</td>
         <td class="c-codigo">${esc(a.codigo)}</td>
-        <td class="c-fecha">${fecha(a.creada)}</td>
-        <td class="c-estado"><span class="estado ${a.estado}">${ESTADO[a.estado]}${a.estado === "terminado" ? "" : ` ${a.contestadas}/60`}</span></td>
+        <td class="c-fecha">${fecha(a.creada)}${a.estado !== "terminado" && a.actualizada ? `<br><small>última actividad ${fecha(a.actualizada)}</small>` : ""}</td>
+        <td class="c-estado"><span class="estado ${a.estado}">${etiquetaEstado(a)}</span></td>
         <td class="c-dom${a.dominante_nombre ? "" : " vacia"}">${a.dominante_nombre ? esc(a.dominante_nombre) : "—"}</td>
         <td class="c-top1${a.top1 ? "" : " vacia"}">${a.top1 ? `${esc(a.top1.area)} · <b>${esc(a.top1.afinidad_texto)}</b>` : "—"}</td>
         <td class="c-ver${a.version ? "" : " vacia"}">${esc(a.version || "—")}</td>
@@ -315,7 +320,7 @@
     $("hoja").innerHTML = `
       <div class="hoja-cab">
         <button class="btn" id="bCerrar" type="button">← Volver</button>
-        <h2>${esc(d.nombre || "(sin nombre)")}</h2><span class="estado ${d.estado}">${ESTADO[d.estado]}${d.estado === "terminado" ? "" : ` ${d.contestadas}/60`}</span>
+        <h2>${esc(d.nombre || "(sin nombre)")}</h2><span class="estado ${d.estado}">${etiquetaEstado(d)}</span>
         <div class="der">
           <label class="switch" style="padding:0"><input type="checkbox" id="dPrueba" ${d.es_prueba ? "checked" : ""}> Es prueba</label>
           <a class="btn pri" href="/api/panel/excel/${encodeURIComponent(d.codigo)}">⬇ Excel del cliente</a>
@@ -343,7 +348,7 @@
         </section>` : `<section class="caja"><p class="sub" style="margin:0">Todavía no termina: el resultado aparece cuando conteste las 60.</p></section>`}
         <section class="caja"><h2>Sus 60 respuestas</h2><p class="sub">Cuando no usó los botones, se muestra lo que escribió.</p>
           <div class="tabla-cont"><table class="resp"><thead><tr><th>#</th><th>Afirmación</th><th>Valor</th><th>Cómo contestó</th></tr></thead><tbody>
-          ${d.respuestas.map(x => `<tr><td>${x.id}</td><td>${esc(x.texto)}</td><td>${x.valor ?? "—"}</td><td>${x.valor == null ? '<span class="como">sin contestar</span>' : `<span class="como">${({ boton: "botón", directo: "número", ia: "con sus palabras (IA)", reglas: "con sus palabras", confirmacion: "confirmó la propuesta" })[x.como] || esc(x.como)}${x.aclaraciones ? ` · pidió explicación ${x.aclaraciones}×` : ""}${x.correcciones ? " · corrigió" : ""}</span>${x.texto_literal && x.como !== "directo" ? `<div class="literal">“${esc(x.texto_literal)}”</div>` : ""}`}</td></tr>`).join("")}
+          ${d.respuestas.map(x => `<tr><td>${x.id}</td><td>${esc(x.texto)}</td><td>${x.valor ?? "—"}</td><td>${x.valor == null ? '<span class="como">sin contestar</span>' : `<span class="como">${({ boton: "botón", directo: "número", ia: "con sus palabras (IA)", reglas: "con sus palabras", confirmacion: "confirmó la propuesta", revision: "cambió en la revisión final" })[x.como] || esc(x.como)}${x.aclaraciones ? ` · pidió explicación ${x.aclaraciones}×` : ""}${x.correcciones ? ` · corrigió${x.valor_anterior ? ` (antes ${x.valor_anterior})` : ""}` : ""}</span>${x.texto_literal && !["directo", "revision", "boton"].includes(x.como) ? `<div class="literal">“${esc(x.texto_literal)}”</div>` : ""}`}</td></tr>`).join("")}
           </tbody></table></div></section>
       </div>`;
     $("vDetalle").classList.remove("oculto");
