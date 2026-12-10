@@ -20,6 +20,7 @@ Hecho con el mismo patrón que el asistente de soporte de Kommo (Luna) de Manu: 
 | `prompt-resultado.md` | **Fase 2.** Instrucciones para el mensaje corto de Kai sobre el resultado (sin números; se valida antes de mostrarse). |
 | `static/index.html` | Página del chat (celular primero): botones 1-5, barra de avance, tarjeta por afirmación, código para retomar. |
 | `herramientas/exportar_a_excel.py` | Pega las 60 respuestas de un alumno en una copia del Excel del cliente para que sus fórmulas calculen. |
+| `herramientas/textos_para_validar.py` | Arma el Excel para que las psicólogas validen los textos (afirmaciones + explicación de apoyo, textos del resultado, áreas), leyendo los archivos en vivo. |
 | `herramientas/extraer_parametros.py` | Saca de un Excel del cliente los parámetros a `parametros/` (lee las fórmulas). |
 | `pruebas/` | Guiones de alumnos de prueba y el programa que los corre contra el servidor. |
 | `sql/esquema-postgres.sql` | Propuesta de tablas para producción (no aplicada). |
