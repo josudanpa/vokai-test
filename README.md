@@ -33,6 +33,16 @@ Hecho con el mismo patrón que el asistente de soporte de Kommo (Luna) de Manu: 
 5. Si Gemini falla, el turno se resuelve con reglas (no se detiene el test).
 6. Al contestar la 60, el servidor calcula el resultado con `resultados.py` y lo guarda en la sesión y en `data/resultados/<codigo>.json` (formato `vokai-respuestas-v2`). Gemini solo escribe el mensaje de bienvenida del resultado; si trae números, términos clínicos o un área fuera del Top 3, se descarta y se usa el texto fijo. El alumno puede guardar su resultado en PDF (botón que abre imprimir/guardar del celular) y volver a verlo con su código. Los que terminaron antes de la fase 2 ven su resultado al volver (se calcula en ese momento).
 
+## Corregir respuestas y conexión (9-dic)
+
+- **"↩ Regresar a la anterior"** en la tarjeta actual (desde la 2): vuelve a mostrar la anterior; al contestarla sigue en la primera pendiente. Se registra como corrección (`correcciones`, `valor_anterior`). `POST /api/anterior`.
+- **Revisión antes del resultado:** al contestar la 60 la sesión queda en `estado = "revision"` (sin resultado). La página muestra las 60 por bloques con botones 1-5; cada toque se guarda al instante (`POST /api/revision/cambiar`, `como_se_obtuvo = "revision"`). **"Enviar y ver mi resultado"** (`POST /api/enviar`) calcula el resultado, Kai escribe su mensaje y el test queda `completo`; después ya no se cambia nada. En la revisión no hay caja de texto.
+- **Conexión:** la página reintenta sola (4 intentos en ~7 s) si se cae la red o el servidor da 502/503/504, muestra "Reconectando…" y, si no sabe si se guardó, se pone al día con `/api/retomar` (`silencioso`). Cada toque manda `item_actual`: si el servidor ya va en otra afirmación, responde 409 sin aplicar nada (un toque nunca cae en una afirmación que el alumno no vio).
+- **Gemini con límite de espera** (`GEMINI_TIMEOUT`, 18 s): después sigue con reglas; en el resultado, texto fijo.
+- **Errores internos:** respuesta 500 con mensaje claro; la sesión queda como estaba guardada.
+- **Registro técnico** en `DATA_DIR/logs/vokai.log` (1 MB × 5, hora de México): errores con traceback, tiempos de Gemini, timeouts, eventos, con el código de sesión y sin el texto del alumno. Se descarga en el panel ("Registro técnico", `GET /api/panel/registro`).
+- **Botón del formulario de evaluación** al final del resultado (no sale en el PDF): `FORMULARIO_URL` y, opcional, `FORMULARIO_CAMPO_CODIGO` (`entry.<ID>` del campo "Código VOKai") para prellenar el código.
+
 ## Panel de resultados (`/panel`)
 
 - Abrir `https://<dominio>/panel` y escribir la `ADMIN_KEY`. Se entrega una cookie firmada (HttpOnly, SameSite=Strict, 12 h); la clave no queda en la URL ni en el navegador. Hay 10 intentos fallidos cada 10 minutos por IP.

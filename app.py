@@ -69,6 +69,21 @@ PARAMETROS_DIR = PARAMETROS_BASE / PARAMETROS_VERSION if PARAMETROS_VERSION else
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 log = logging.getLogger("vocai")
+# Registro en el volumen (EasyPanel no guarda los logs del contenedor): /data/logs/vokai.log, 1 MB × 5 archivos.
+# Solo eventos técnicos con el código de la sesión: nunca el texto que escribe el alumno.
+LOG_DIR = DATA_DIR / "logs"
+try:
+    from logging.handlers import RotatingFileHandler
+
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    _archivo_log = RotatingFileHandler(LOG_DIR / "vokai.log", maxBytes=1_000_000, backupCount=4, encoding="utf-8")
+    _fmt = logging.Formatter("%(asctime)s (MX) %(levelname)s %(message)s")
+    _fmt.converter = lambda t: time.gmtime(t - 6 * 3600)  # hora de México aunque el contenedor esté en UTC
+    _archivo_log.setFormatter(_fmt)
+    log.addHandler(_archivo_log)
+except OSError as _e:  # sin volumen escribible el servicio sigue funcionando
+    log.warning(json.dumps({"evento": "sin_registro_en_archivo", "detalle": repr(_e)[:200]}))
+GEMINI_TIMEOUT = float(os.getenv("GEMINI_TIMEOUT", "18"))  # segundos; después se sigue con reglas / texto fijo
 
 PREGUNTAS = M.cargar_preguntas(BASE_DIR / os.getenv("PREGUNTAS_CSV", "preguntas-vocai.csv"),
                                os.getenv("PREGUNTAS_CSV_URL", ""))
@@ -89,7 +104,9 @@ for _d in sorted(x for x in PARAMETROS_BASE.iterdir() if x.is_dir() and (x / "di
     _p = RES.Parametros(_d)
     VERSIONES[_p.version] = _p.nombre
 motor = M.Motor(PREGUNTAS, M.Almacen(DATA_DIR), INSTRUMENTO, NOMBRE_AGENTE, MENSAJE_FINAL,
-                respuesta_directa=os.getenv("RESPUESTA_DIRECTA", "1") == "1", parametros=PARAMETROS)
+                respuesta_directa=os.getenv("RESPUESTA_DIRECTA", "1") == "1", parametros=PARAMETROS,
+                formulario_url=os.getenv("FORMULARIO_URL", ""),
+                formulario_campo=os.getenv("FORMULARIO_CAMPO_CODIGO", ""))
 
 PROMPT = (BASE_DIR / "prompt.md").read_text(encoding="utf-8").replace("{{NOMBRE_AGENTE}}", NOMBRE_AGENTE)
 PROMPT_RESULTADO = (BASE_DIR / "prompt-resultado.md").read_text(encoding="utf-8").replace(
@@ -133,12 +150,27 @@ class NuevaSesion(BaseModel):
 class Retomar(BaseModel):
     sesion_id: str = Field(default="", max_length=64)
     codigo: str = Field(default="", max_length=20)
+    silencioso: bool = False  # puesta al día tras un corte: sin saludo de "qué bueno que regresaste"
 
 
 class Mensaje(BaseModel):
     sesion_id: str = Field(max_length=64)
     texto: str = Field(default="", max_length=1000)
     valor: Optional[int] = Field(default=None, ge=1, le=5)
+    # Afirmación que el alumno tiene en pantalla. Si el servidor ya va en otra (una respuesta se guardó pero
+    # el navegador no se enteró por un corte), no se aplica nada: 409 y el navegador se pone al día.
+    item_actual: Optional[int] = None
+
+
+class Accion(BaseModel):
+    sesion_id: str = Field(max_length=64)
+    item_actual: Optional[int] = None
+
+
+class Cambio(BaseModel):
+    sesion_id: str = Field(max_length=64)
+    item: int
+    valor: int = Field(ge=1, le=5)
 
 
 class RespuestaExterna(BaseModel):
@@ -179,11 +211,19 @@ async def _cerrar(s: dict, nuevos: list, **extra) -> dict:
             return _salida(s, nuevos, esperando_ia=True, tipo_ia="resultado",
                            contexto=motor.contexto_resultado_ia(s), **extra)
         if gemini_resultado:
+            inicio = time.time()
             try:
-                _guardar_mensaje_resultado(s, await gemini_resultado.escribir(motor.contexto_resultado_ia(s)))
+                crudo = await asyncio.wait_for(gemini_resultado.escribir(motor.contexto_resultado_ia(s)),
+                                               timeout=GEMINI_TIMEOUT)
+                _guardar_mensaje_resultado(s, crudo)
+            except asyncio.TimeoutError:
+                s["resultado"]["mensaje_ia_intentado"] = True
+                log.warning(json.dumps({"evento": "timeout_ia_resultado", "codigo": s["codigo"],
+                                        "segundos": round(time.time() - inicio, 1)}))
             except Exception as e:  # sin IA se muestra igual, con el texto fijo
                 s["resultado"]["mensaje_ia_intentado"] = True
-                log.error(json.dumps({"evento": "error_ia_resultado", "detalle": repr(e)[:300]}))
+                log.error(json.dumps({"evento": "error_ia_resultado", "codigo": s["codigo"],
+                                      "detalle": repr(e)[:300]}))
         else:
             s["resultado"]["mensaje_ia_intentado"] = True
         motor.almacen.guardar_resultado(s, motor.resultado(s))
@@ -207,9 +247,12 @@ async def retomar(req: Retomar, request: Request):
     s = motor.almacen.cargar(req.sesion_id) if req.sesion_id else motor.almacen.por_codigo(req.codigo)
     if not s:
         raise HTTPException(404, "No encontré ese código. Revísalo o empieza un test nuevo.")
+    request.state.codigo = s["codigo"]
     async with _locks[s["sesion_id"]]:
         historial = [m for m in s["mensajes"]]
         nuevos = motor.retomar(s)
+        if req.silencioso:  # sin el saludo: solo lo necesario para seguir (la tarjeta actual)
+            nuevos = [m for m in nuevos if m["rol"] == "pregunta"]
     # La tarjeta de la afirmación actual se muestra una sola vez: después del saludo de regreso.
     if (historial and nuevos and historial[-1]["rol"] == "pregunta" and nuevos[-1]["rol"] == "pregunta"
             and historial[-1].get("item") == nuevos[-1].get("item")):
@@ -230,8 +273,10 @@ async def mensaje(req: Mensaje, request: Request):
         s = motor.almacen.cargar(req.sesion_id)
         if not s:
             raise HTTPException(404, "Sesión no encontrada.")
+        request.state.codigo = s["codigo"]
         if s.get("esperando_ia"):
             raise HTTPException(409, "Todavía estoy procesando tu mensaje anterior.")
+        _comprobar_pantalla(s, req.item_actual)
         paso = motor.turno(s, req.texto, req.valor)
         if "nuevos" in paso:
             return await _cerrar(s, paso["nuevos"])
@@ -245,8 +290,9 @@ async def mensaje(req: Mensaje, request: Request):
         origen = "reglas"
         r = None
         if gemini:
+            inicio = time.time()
             try:
-                r, meta = await gemini.interpretar(contexto)
+                r, meta = await asyncio.wait_for(gemini.interpretar(contexto), timeout=GEMINI_TIMEOUT)
                 origen = "ia"
                 u = s.setdefault("uso_ia", {"llamadas": 0, "tokens_entrada": 0, "tokens_salida": 0})
                 u["llamadas"] += 1
@@ -254,11 +300,83 @@ async def mensaje(req: Mensaje, request: Request):
                 u["tokens_salida"] += meta.get("tokens_salida") or 0
                 log.info(json.dumps({"evento": "ia", "codigo": s["codigo"], "item": s["actual"],
                                      "accion": r["accion"], **meta}, ensure_ascii=False))
+            except asyncio.TimeoutError:  # Gemini no contestó a tiempo: seguimos con reglas
+                r = None
+                log.warning(json.dumps({"evento": "timeout_ia", "codigo": s["codigo"], "item": s["actual"],
+                                        "segundos": round(time.time() - inicio, 1)}))
             except Exception as e:  # sin IA no se detiene el test: seguimos con reglas
-                log.error(json.dumps({"evento": "error_ia", "detalle": repr(e)[:300]}))
+                r = None
+                log.error(json.dumps({"evento": "error_ia", "codigo": s["codigo"], "detalle": repr(e)[:300]}))
         if r is None:
             r = M.interpretar_reglas(req.texto)
         nuevos = motor.aplicar(s, r, origen)
+        return await _cerrar(s, nuevos)
+
+
+def _comprobar_pantalla(s: dict, item_actual: Optional[int]) -> None:
+    """Si el alumno tiene en pantalla otra afirmación que la que espera el servidor, no se aplica nada."""
+    if item_actual is None:  # páginas viejas que no mandan el dato: se comporta como antes
+        return
+    if s["estado"] != "en_curso" or s.get("actual") != item_actual:
+        raise HTTPException(409, {"codigo": "desincronizado",
+                                  "mensaje": "Tu respuesta anterior ya estaba guardada. Seguimos aquí."})
+
+
+@app.post("/api/anterior")
+async def regresar_anterior(req: Accion, request: Request):
+    """Botón "Regresar a la anterior" de la tarjeta."""
+    _check_rate("s:" + req.sesion_id, RATE_LIMIT)
+    async with _locks[req.sesion_id]:
+        s = motor.almacen.cargar(req.sesion_id)
+        if not s:
+            raise HTTPException(404, "Sesión no encontrada.")
+        request.state.codigo = s["codigo"]
+        _comprobar_pantalla(s, req.item_actual)
+        try:
+            nuevos = motor.anterior(s)
+        except ValueError as e:
+            raise HTTPException(409, str(e))
+        motor.almacen.guardar(s)
+        log.info(json.dumps({"evento": "regresar_anterior", "codigo": s["codigo"], "item": s["actual"]}))
+        return _salida(s, nuevos)
+
+
+@app.post("/api/revision/cambiar")
+async def cambiar_en_revision(req: Cambio, request: Request):
+    """Cambiar una respuesta en la pantalla de revisión (antes de enviar). Se guarda al instante."""
+    _check_rate("s:" + req.sesion_id, RATE_LIMIT)
+    async with _locks[req.sesion_id]:
+        s = motor.almacen.cargar(req.sesion_id)
+        if not s:
+            raise HTTPException(404, "Sesión no encontrada.")
+        request.state.codigo = s["codigo"]
+        if s["estado"] == "completo":
+            raise HTTPException(409, {"codigo": "ya_enviado", "mensaje": "Tu test ya se envió; ya no se puede cambiar."})
+        try:
+            cambio = motor.cambiar(s, req.item, req.valor)
+        except ValueError as e:
+            raise HTTPException(409, {"codigo": "desincronizado", "mensaje": str(e)})
+        if cambio:
+            motor.almacen.guardar(s)
+            log.info(json.dumps({"evento": "cambio_en_revision", "codigo": s["codigo"], "item": req.item}))
+        return {"estado": {"estado": s["estado"], "codigo": s["codigo"], "contestadas": len(s["respuestas"])},
+                "item": req.item, "valor": req.valor, "cambio": cambio}
+
+
+@app.post("/api/enviar")
+async def enviar(req: Accion, request: Request):
+    """"Enviar y ver mi resultado": se calcula el resultado y el test queda cerrado."""
+    _check_rate("s:" + req.sesion_id, RATE_LIMIT)
+    async with _locks[req.sesion_id]:
+        s = motor.almacen.cargar(req.sesion_id)
+        if not s:
+            raise HTTPException(404, "Sesión no encontrada.")
+        request.state.codigo = s["codigo"]
+        try:
+            nuevos = motor.enviar(s)  # si ya estaba enviado, no hace nada y regresa el resultado
+        except ValueError as e:
+            raise HTTPException(409, {"codigo": "desincronizado", "mensaje": str(e)})
+        log.info(json.dumps({"evento": "enviar", "codigo": s["codigo"]}))
         return await _cerrar(s, nuevos)
 
 
@@ -442,9 +560,37 @@ async def health():
             "parametros": PARAMETROS.version, "parametros_version": PARAMETROS.nombre}
 
 
+@app.exception_handler(Exception)
+async def error_interno(request: Request, exc: Exception):
+    """Cualquier error inesperado: se registra con su traceback y el código de la sesión, y el navegador
+    recibe un mensaje claro. La sesión queda como estaba guardada (solo se escribe al final de cada paso),
+    así que el navegador se pone al día con /api/retomar y el alumno sigue."""
+    import traceback
+    log.error(json.dumps({"evento": "error_interno", "ruta": request.url.path,
+                          "codigo": getattr(request.state, "codigo", None),
+                          "error": repr(exc)[:300],
+                          "traceback": "".join(traceback.format_exception(exc))[-3000:]}, ensure_ascii=False))
+    return JSONResponse({"detail": "Tuvimos un problema al guardar tu respuesta. Vuelve a tocarla, por favor."},
+                        status_code=500)
+
+
+@app.get("/api/panel/registro")
+async def panel_registro(request: Request):
+    """Descarga del registro técnico (/data/logs/vokai.log y sus anteriores), del más viejo al más nuevo."""
+    _exigir_panel(request)
+    partes = []
+    for n in range(4, -1, -1):
+        f = LOG_DIR / ("vokai.log" + (f".{n}" if n else ""))
+        if f.exists():
+            partes.append(f.read_text(encoding="utf-8", errors="replace"))
+    return Response("".join(partes) or "(todavía no hay nada registrado)\n", media_type="text/plain; charset=utf-8",
+                    headers={"Content-Disposition": "attachment; filename=vokai-registro.log"})
+
+
 @app.get("/")
 async def index():
-    return FileResponse(BASE_DIR / "static" / "index.html")
+    # sin caché: después de publicar, el alumno debe recibir la página nueva (que entiende la revisión)
+    return FileResponse(BASE_DIR / "static" / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
