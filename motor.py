@@ -124,9 +124,11 @@ class Almacen:
         return json.loads(ruta.read_text(encoding="utf-8")) if ruta.exists() else None
 
     def por_codigo(self, codigo: str) -> Optional[dict]:
-        codigo = (codigo or "").strip().upper().replace(" ", "")
-        if not codigo.startswith("VK-"):
-            codigo = "VK-" + codigo
+        # Acepta "VK-ABC123", "VKABC123", "vk abc123" o solo "ABC123" (sin guion, espacios ni minúsculas).
+        codigo = re.sub(r"[^A-Z0-9]", "", (codigo or "").upper())
+        if len(codigo) == 8 and codigo.startswith("VK"):
+            codigo = codigo[2:]
+        codigo = "VK-" + codigo
         if not re.fullmatch(r"VK-[A-Z0-9]{6}", codigo):
             return None
         ruta = self.dir_c / codigo
